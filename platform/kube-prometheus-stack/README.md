@@ -385,6 +385,14 @@ value rather than a zero. The views, what a row is and their columns, are
 described in [`platform/auction-watch/README.md`, The views][auction-views].
 A price is the feed's monthly price in EUR, without VAT.
 
+It sets `ignoreStatusCodeCheck`: a status of 400 and over comes back as a
+frame, not as an error, with the status and the body in the frame's meta
+(`meta.custom.responseCodeFromServer` and `meta.custom.data`). As an error,
+Infinity drops the body, and Business Charts draws nothing for a panel one of
+whose queries failed, so a refused filter blanked the whole board. The board's
+code counts a frame with such a status as a view that failed; the tables,
+which have no code, show their empty text.
+
 ### The board
 
 `Hetzner auction`, `dashboards/hetzner/auction.json`, in the folder
@@ -409,9 +417,9 @@ parameters of [`platform/auction-watch/README.md`, Filters][auction-filters]:
 
 | Variable | Sent as | Values |
 |---|---|---|
-| RAM | `ram_gb` | several, from the view `filters` (`64 GB`) |
+| RAM | `ram_gb` | several, from the view `filters`: shown `64 GB`, sent `64` |
 | NVMe | `nvme` | Any, With, Without |
-| Datacenter | `datacenter` | several, from the view `filters` |
+| Datacenter | `datacenter` | several, from the view `filters`: the prefix, `FSN` |
 | CPU | `cpu` | text, part of the CPU's name |
 | Max price (EUR) | `max_price_eur` | a number |
 | GPU, ECC | `gpu`, `ecc` | Any, Yes, No |
@@ -421,26 +429,34 @@ parameters of [`platform/auction-watch/README.md`, Filters][auction-filters]:
 The views take an empty value as no filter, so "All" and "Any" send one: a
 several-value variable's All is `*`, which Infinity's
 `$__combineValues(,,__comma,${ram:csv})` turns into an empty string, and a
-single choice's Any is the custom value `*` passed the same way. A text box
-goes as typed.
+single choice's Any is the custom value `*` passed the same way, and two RAM
+sizes go joined by a comma (`64,128`). A text box goes as typed.
 
-A value a view refuses is a `400`, and Infinity drops the body that named it.
-The strip then gives its whole width to the refusal, worded as the view words
-it (`cpu: 1 to 40 letters, digits, spaces, . + -; got '…'`), from the
-variables' own values, and every other block says a filter was refused rather
-than showing nothing.
+The two lists read `filters` into a plain column (`ram`, `dc`) and compute
+`__value` and `__text` from it: an Infinity expression cannot name a column
+that starts with `__`, and of two columns with the same selector only the last
+survives.
+
+A value a view refuses is a `400` whose body is one line naming the filter and
+what it accepts (`cpu: 1 to 40 letters, digits, spaces, . + -; got '…'`). The
+data source lets it through (The data source, above), so the strip gives its
+whole width to that line, and every other chart says the same line in place of
+its data; the two tables say a filter was refused and that the strip says
+which. Where a frame reached a block without its meta, the line is rebuilt
+from the variables' own values, worded as the view words it, for the two
+filters a person types.
 
 #### The blocks
 
 | Block | What, and from which view |
 |---|---|
-| The strip | Live now and of how many kinds; the cheapest live, its CPU and RAM from `live`; the median live, and what offers went for in the last 7 days; how many appeared and went in the last 24 hours, and the first day the selection covers; how fast half of them go (`overview`); the feed's age, ok under 2 minutes, warning under 15, critical past that (`summary`) |
+| The strip | Live now and of how many kinds; the cheapest live, its CPU and RAM from `live`; the median live, and what offers went for in the last 7 days; how many appeared and went in the last 24 hours (`overview`), each against the last 7 UTC days (`market-daily`); how fast half of them go (`overview`); the feed's age, ok under 2 minutes, warning under 15, critical past that (`summary`). A card's small line is about its own number, and has a shorter wording that the card takes when it is narrow, as with Grafana's menu docked |
 | Prices | Each day's median price of the offers that went, the 25th to 75th percentile band and the lowest (`market-daily`); the live offers by price band (`live`) |
 | Activity | Offers that appeared and went each day, and how many were live at its end (`market-daily`) |
-| How the market splits | By RAM, CPU (the ten with the most offers), datacenter and storage: the live offers and their median price, and those that went in the last 30 days and theirs (`breakdown`) |
+| How the market splits | By RAM, CPU (the ten with the most offers in the record, drawn the most gone in the last 30 days first), datacenter and storage: the live offers and their median price, and those that went in the last 30 days and theirs (`breakdown`) |
 | How fast offers go | Half and three quarters gone within, by price band and by how far under the kind's usual price (`lifetimes`) |
 | Live offers | The live offers, the ones furthest under their kind's usual price first, each opening the offer at Hetzner in a new tab (`live`) |
-| Recent offers | The offers of the last `days` days, the newest first, live or gone, with the price each first showed when it changed (`offers`) |
+| Recent offers | The offers of the last `days` days, the newest first, live or gone, and how long each lasted (`offers`). Its columns fit at 1512 px with the menu closed: the first price is not shown (empty on almost every row), first seen is month-day and time, and lasted is in its largest unit |
 | Kinds | The kinds with the most offers, read as servers: their usual price, how many offers, how many live and the cheapest of those (`kinds`) |
 
 Each block says what its numbers leave out, in its description and, where it
@@ -448,7 +464,7 @@ matters, under the chart. Lifetimes count only the offers the pod itself saw
 appear, since 2026-11-22: the older rows, the seed's, were sampled every five
 minutes. The datacenter is known only for those offers too, so a selection by
 datacenter starts on the first day it covers (`covers_from`), marked on the
-prices. Today is drawn as today so far.
+prices alone. Today is drawn as today so far.
 
 The charts are Business Charts, which reruns a panel's code only when its data
 changes and only resizes the canvas when the panel does. Every block here lays
