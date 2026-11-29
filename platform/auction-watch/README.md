@@ -328,14 +328,14 @@ already in the feed, so `appeared` is too high there.
 | `/views/flow-daily.csv` | a day | `day`, `appeared`, `gone`, `live_at_end_of_day` |
 | `/views/limits-daily.csv` | a day and a limit | `day`, `limit`, `offers` (that went meeting it), `lowest_eur`, plus `shape_offers` and `lowest_of_shape_eur`: the same for every offer of its shape that went, whatever its price |
 | `/views/lifetimes.csv` | a row of `--lifetimes`; takes filters: the groups by price band and by how far under the baseline are then of the selection's offers, and the groups by limit are left out (they are of the whole market) | `group`, `offers` (that went), `half_within_seconds`, `three_quarters_within_seconds`, `slowest_seconds`, `under_two_minutes`, `live`, plus `section`: which of its three tables the row is from |
-| `/views/live.csv` | an offer in the feed now, the cheapest first; takes filters | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb` (the total of that type's drives), `gpu`, `ecc`, `datacenter`, `price_eur`, `first_seen`, `age_seconds`, `baseline_eur` (its kind's, empty when it has none), `under_baseline_pct` (negative when over it), `limit` (the limits it meets, joined with `; `, or empty), `url` (`https://www.hetzner.com/sb/?freetext=<id>`), plus `kind` |
+| `/views/live.csv` | an offer in the feed now, the furthest under its baseline first, the offers of a kind with none last, the cheapest first among equals; takes filters and `order` (Order, below) | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb` (the total of that type's drives), `gpu`, `ecc`, `datacenter`, `price_eur`, `first_seen`, `age_seconds`, `baseline_eur` (its kind's, empty when it has none), `under_baseline_pct` (negative when over it), `limit` (the limits it meets, joined with `; `, or empty), `url` (`https://www.hetzner.com/sb/?freetext=<id>`), plus `kind` |
 | `/views/kinds.csv` | a kind with a baseline, as `--kinds`; takes filters: then the kinds of the selection's offers, `live` and `cheapest_live_eur` counting its live offers, and the baseline stays the kind's own | `kind`, `cpu`, `ram_gb`, `baseline_eur`, `offers_in_window`, `live`, `cheapest_live_eur` |
 | `/views/datacenters.csv` | a datacenter prefix, from the offers whose body the record kept (not the seed's) | `datacenter`, `live`, `median_live_eur`, `gone_last_30_days`, `median_gone_last_30_days_eur` |
 | `/views/filters.csv` | what a board can offer to choose from: a value of `ram_gb` or of `datacenter` (its three letters), the values with the most offers first within each filter | `filter`, `value`, `offers` (in the record), `live`; takes no filter, so a variable's options do not shrink with the selection |
 | `/views/overview.csv` | the selection, one row; the header alone when it holds no offer | `covers_from` (the first day it has offers), `kinds`, `live`, `cheapest_live_eur`, `median_live_eur`, `appeared_last_24h`, `gone_last_24h`, `median_gone_last_7_days_eur`, `lowest_gone_last_7_days_eur` (of the price they went for), `half_gone_within_seconds` and `gone_under_two_minutes_pct` (of the offers this pod saw appear in the last 7 days that have gone, counted as `--lifetimes` counts them: not the seed's, not those of the pod's first read) |
 | `/views/market-daily.csv` | a day, from the selection's first to the record's last | `day`, `appeared`, `gone`, `live_at_end_of_day`, and `median_eur`, `lowest_eur`, `p25_eur`, `p75_eur` of the price the offers that went that day went for (nearest rank; empty on a day none went) |
 | `/views/breakdown.csv?by=` | a value of the dimension, the values with the most offers first, at most 50 | `value`, `live`, `cheapest_live_eur`, `median_live_eur`, `gone_last_30_days`, `median_gone_last_30_days_eur`. `by` is required: `ram_gb`, `cpu`, `datacenter` (the three letters; only offers with a body) or `storage` (the drive types the kind has, joined with `+` in the order `nvme`, `sata`, `hdd`: `nvme`, `nvme+hdd`, or `none`) |
-| `/views/offers.csv` | an offer seen in the last `days` (1 to 30, 7 when absent), live or gone, the newest first (by `first_seen`), at most 2,000; also takes `state=live` or `state=gone` | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb`, `gpu`, `ecc`, `datacenter`, `first_price_eur`, `price_eur` (the live price, or the price it went for), `first_seen`, `last_seen`, `state`, `lifetime_seconds` (first to last sighting for one that went, its age at the feed's last read for a live one; empty for an offer the pod did not see appear), `baseline_eur`, `under_baseline_pct` (positive when cheaper than the baseline), `url` |
+| `/views/offers.csv` | an offer seen in the last `days` (1 to 30, 7 when absent), live or gone, the newest first (by `first_seen`), at most 2,000; also takes `state=live` or `state=gone`, and `order` (Order, below) | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb`, `gpu`, `ecc`, `datacenter`, `first_price_eur`, `price_eur` (the live price, or the price it went for), `first_seen`, `last_seen`, `state`, `lifetime_seconds` (first to last sighting for one that went, its age at the feed's last read for a live one; empty for an offer the pod did not see appear), `baseline_eur`, `under_baseline_pct` (positive when cheaper than the baseline), `url` |
 | `/healthz` | `200` when the record can be read, else `503` | |
 
 `live_at_end_of_day` is the offers that had appeared by the end of that day and
@@ -372,6 +372,25 @@ pod began: `covers_from` in `overview` gives the first day the selection covers.
 `breakdown?by=datacenter` and `filters` count the offers with a body alone, and
 `datacenter` is empty in `offers` for a seed's row.
 
+### Order
+
+`live` and `offers`, and no other view, also take `order`, the order their
+rows come in, a name from this list; anything else is a `400` as above. Absent
+or empty, each keeps its own order.
+
+| `order` | The rows come |
+|---|---|
+| absent | `live`: the furthest under its baseline first (`under_baseline_pct`, the largest first), the offers of a kind with no baseline last, the cheapest first among equals. `offers`: the newest first, by `first_seen` |
+| `server` | by CPU, whatever the case, then RAM, then price, the cheapest first: the same server together, the cheapest of each first |
+| `ram` | by RAM, then price, then CPU |
+| `price` | the cheapest first, then CPU, then RAM |
+
+The price is `price_eur`. Every order ends on the offer's `id`, so two requests
+give the same rows in the same order. `offers` orders the newest 2,000 it
+would have given: an order never changes which offers come, only how. A
+selection with an order is kept apart from the same selection without one,
+within the bound above (Cheap, What is kept is bounded).
+
 To read one by hand, with the pod's own `wget`, which reaches the loopback port
 the network policy does not govern:
 
@@ -386,6 +405,12 @@ that went in the last 3 days, and what the market of that selection looks like
 ```sh
 kubectl -n auction-watch exec deploy/auction-watch -- wget -qO- 'http://127.0.0.1:8080/views/offers.csv?ram_gb=64,128&nvme=true&datacenter=FSN,HEL&days=3&state=gone'
 kubectl -n auction-watch exec deploy/auction-watch -- wget -qO- 'http://127.0.0.1:8080/views/overview.csv?ram_gb=64,128&datacenter=FSN,HEL'
+```
+
+The live offers of 64 GB, the same server together and the cheapest of each first:
+
+```sh
+kubectl -n auction-watch exec deploy/auction-watch -- wget -qO- 'http://127.0.0.1:8080/views/live.csv?ram_gb=64&order=server'
 ```
 
 ## How to read a pass
