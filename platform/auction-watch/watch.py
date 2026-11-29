@@ -21,6 +21,7 @@ carry an HTTP status, not a response.
 """
 
 import calendar
+import collections
 import contextlib
 import csv
 import datetime
@@ -735,11 +736,13 @@ def epoch(stamp):
     return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
 
 
-def lifetime_sections(rows, baselines, limits, text):
+def lifetime_sections(rows, baselines, limits, text, began=None):
     """(the offers counted, [(title, [(group, its offers)])]) from (kind, first, last, last price, gone) rows
     of the offers this pod saw appear. A seed row has no sighting of its own (the seed was sampled
-    every five minutes), and the offers of the pod's first read were there before it began: neither counts."""
-    began = min((r[1] for r in rows), default=None)
+    every five minutes), and the offers of the pod's first read were there before it began: neither counts.
+    `began` is the first read's time when `rows` are only a selection of the record's."""
+    if began is None:
+        began = min((r[1] for r in rows), default=None)
     seen = [r for r in rows if r[1] != began and text.casefold() in r[0].casefold()]
 
     def under(kind, price):
@@ -856,26 +859,166 @@ def live_at_end_of_day(spans, days):
     return counts
 
 
+class Refused(Exception):
+    """A request a view does not take: its message is the `400`'s only line."""
+
+
+FILTER_NAMES = ("ram_gb", "nvme", "datacenter", "cpu", "min_price_eur", "max_price_eur", "gpu", "ecc")
+MAX_LIST = 12
+BREAKDOWNS = ("ram_gb", "cpu", "datacenter", "storage")
+OFFERS_LIMIT = 2000
+
+
+def shown(value):
+    """At most 40 printable characters of what a client sent, to put back in a refusal."""
+    return re.sub(r"[^\x20-\x7e]", "?", value[:40])
+
+
+def _word_list(pattern, what):
+    def parse(name, value):
+        items = value.split(",")
+        if len(items) > MAX_LIST or not all(re.fullmatch(pattern, item) for item in items):
+            raise Refused(f"{name}: {what}, at most {MAX_LIST}; got '{shown(value)}'")
+        return tuple(sorted(set(items)))
+    return parse
+
+
+def _flag(name, value):
+    if value not in ("true", "false"):
+        raise Refused(f"{name}: true or false; got '{shown(value)}'")
+    return value == "true"
+
+
+def _price(name, value):
+    if not re.fullmatch(r"\d{1,6}(\.\d{1,4})?", value):
+        raise Refused(f"{name}: a number such as 45 or 45.5; got '{shown(value)}'")
+    return float(value)
+
+
+def _text(name, value):
+    if not re.fullmatch(r"[A-Za-z0-9 .+-]{1,40}", value):
+        raise Refused(f"{name}: 1 to 40 letters, digits, spaces, . + -; got '{shown(value)}'")
+    return value.casefold()
+
+
+def _choice(*options):
+    def parse(name, value):
+        if value not in options:
+            raise Refused(f"{name}: one of {', '.join(options)}; got '{shown(value)}'")
+        return value
+    return parse
+
+
+def _days(name, value):
+    if not re.fullmatch(r"\d{1,2}", value) or not 1 <= int(value) <= 30:
+        raise Refused(f"{name}: a whole number from 1 to 30; got '{shown(value)}'")
+    return int(value)
+
+
+def _rams(name, value):
+    return tuple(float(x) for x in _word_list(r"\d{1,5}", "whole numbers separated by commas")(name, value))
+
+
+PARSERS = {
+    "ram_gb": _rams, "nvme": _flag, "gpu": _flag, "ecc": _flag, "cpu": _text,
+    "datacenter": _word_list(r"[A-Z]{3}", "prefixes of three capital letters separated by commas"),
+    "min_price_eur": _price, "max_price_eur": _price,
+    "by": _choice(*BREAKDOWNS), "state": _choice("live", "gone"), "days": _days,
+}
+
+
+def parse_query(query, accepted):
+    """{parameter: value} from a query string, checked against what the view takes; Refused otherwise.
+    An empty value is no value. `by` is required wherever it is taken, `days` is 7 when absent."""
+    try:
+        pairs = urllib.parse.parse_qsl(query, keep_blank_values=True, max_num_fields=3 * len(PARSERS))
+    except ValueError:
+        raise Refused("too many parameters") from None
+    given = {}
+    for name, value in pairs:
+        if name not in accepted:
+            raise Refused(f"{shown(name)}: not a parameter of this view")
+        if name in given:
+            raise Refused(f"{name}: given twice")
+        given[name] = value
+    parsed = {name: PARSERS[name](name, value) for name, value in given.items() if value != ""}
+    if "by" in accepted and "by" not in parsed:
+        raise Refused(f"by: required, one of {', '.join(BREAKDOWNS)}")
+    if "days" in accepted:
+        parsed.setdefault("days", 7)
+    return parsed
+
+
+def datacenter_prefix(name):
+    match = re.match(r"[A-Z]{3}", name or "")
+    return match.group() if match else None
+
+
 class Snapshot:
     """What the views are computed from: the record as of one version of the feed, read in one
     transaction. The offers' bodies stay in the file: only the datacenter of the ones a view needs is read."""
 
-    def __init__(self, record, rules, now):
+    def __init__(self, record, rules, now, datacenters=None):
+        """A row is (id, kind, ecc, first seen, last seen, last price, gone, seed, pod's first sighting, first price).
+        `datacenters` is {id: name} for the offers whose body the record kept: an offer's datacenter never
+        changes, so what a version before has read is not read again, and an offer the record dropped is dropped from it."""
         self.rules, self.history, self.now = rules, rules["history"], now
+        self.dc = {} if datacenters is None else datacenters
         record.db.execute("BEGIN")
         try:
             self.version = record._meta("last_modified") or ""
             self.rows = record.db.execute(
-                "SELECT id, kind, ecc, first_seen, last_seen, last_price, gone, seed, pod_first_seen FROM offers").fetchall()
-            self.datacenters = record.db.execute(
-                "SELECT id, json_extract(offer, '$.Details.Datacenter.Name'), gone, last_price, last_seen FROM offers"
-                " WHERE offer IS NOT NULL AND (gone=0 OR last_seen>=?)", (iso(now - 30 * 86400),)).fetchall()
+                "SELECT id, kind, ecc, first_seen, last_seen, last_price, gone, seed, pod_first_seen, first_price FROM offers").fetchall()
+            with_body = [r[0] for r in record.db.execute("SELECT id FROM offers WHERE offer IS NOT NULL")]
+            for dropped in self.dc.keys() - set(with_body):
+                del self.dc[dropped]
+            missing = [i for i in with_body if i not in self.dc]
+            if missing:
+                for id_, name in record.db.execute(
+                        "SELECT id, json_extract(offer, '$.Details.Datacenter.Name') FROM offers"
+                        " WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(missing),)):
+                    self.dc[id_] = sys.intern(name) if isinstance(name, str) else ""
             self.baselines = record.baselines(now)
         finally:
             record.db.execute("COMMIT")
         self.live = [r for r in self.rows if not r[6]]
         self.went = [r for r in self.rows if r[6]]
         self.days = days_between(min(r[3] for r in self.rows)[:10], max(r[4] for r in self.rows)[:10]) if self.rows else []
+        self.pod_rows = [r for r in self.rows if not r[7] and (r[8] is None or r[3] == r[8])]
+        self.began = min((r[3] for r in self.pod_rows), default=None)
+        self._parts = {}
+
+    def parts(self, kind):
+        """`kind_parts`, once for each kind of this version, plus the CPU casefolded and the drive types."""
+        if kind not in self._parts:
+            parts = kind_parts(kind)
+            parts["cpu_fold"] = parts["cpu"].casefold()
+            parts["storage"] = "+".join(t for t in ("nvme", "sata", "hdd") if parts[t + "_gb"]) or "none"
+            self._parts[kind] = parts
+        return self._parts[kind]
+
+    def saw_appear(self, row):
+        """An offer this pod saw appear: not the seed's, not one of its first read (`--lifetimes`)."""
+        return not row[7] and (row[8] is None or row[3] == row[8]) and row[3] != self.began
+
+    def select(self, q, rows=None):
+        """The rows of `rows` (all of the record's by default) that keep to the filters of a query."""
+        rows = self.rows if rows is None else rows
+        if not any(name in q for name in FILTER_NAMES):
+            return rows
+        ram, nvme, dcs, cpu = q.get("ram_gb"), q.get("nvme"), q.get("datacenter"), q.get("cpu")
+        low, high, gpu, ecc = q.get("min_price_eur"), q.get("max_price_eur"), q.get("gpu"), q.get("ecc")
+        kept = []
+        for r in rows:
+            parts = self.parts(r[1])
+            if ((ram is not None and parts["ram_gb"] not in ram) or (nvme is not None and (parts["nvme_gb"] > 0) != nvme)
+                    or (cpu is not None and cpu not in parts["cpu_fold"]) or (gpu is not None and parts["gpu"] != gpu)
+                    or (ecc is not None and bool(r[2]) != ecc) or (low is not None and r[5] < low)
+                    or (high is not None and r[5] > high)
+                    or (dcs is not None and not self.dc.get(r[0], "").startswith(dcs))):
+                continue
+            kept.append(r)
+        return kept
 
 
 def view_summary(s, now):
@@ -904,7 +1047,7 @@ def view_groups_daily(s, now):
     header = ["day", "group", "offers", "median_eur", "lowest_eur", "live_at_end_of_day"]
     names = group_names(s.history["ram_gb"])
     prices, spans = {}, {name: [] for name in names.values()}
-    for _, kind, _, first, last, price, gone, _, _ in s.rows:
+    for _, kind, _, first, last, price, gone, *_ in s.rows:
         if (name := names.get(kind_shape(kind))) is not None:
             spans[name].append((first[:10], last[:10] if gone else None))
             if gone:
@@ -940,62 +1083,168 @@ def view_limits_daily(s, now):
                     for day in s.days for rule in s.rules["limits"]]
 
 
-def view_lifetimes(s, now):
+def view_lifetimes(s, now, q):
+    """The groups by the operator's limits are left out of a selection: they are of the whole market."""
     header = ["group", "offers", "half_within_seconds", "three_quarters_within_seconds", "slowest_seconds",
               "under_two_minutes", "live", "section"]
-    rows = [(r[1], r[3], r[4], r[5], r[6]) for r in s.rows if not r[7] and (r[8] is None or r[3] == r[8])]
-    _, sections = lifetime_sections(rows, s.baselines, s.rules["limits"], "")
+    rows = [(r[1], r[3], r[4], r[5], r[6]) for r in s.select(q, s.pod_rows)]
+    _, sections = lifetime_sections(rows, s.baselines, [] if q else s.rules["limits"], "", s.began)
     return header, [[label, *lifetime_stats(group), title] for title, groups in sections for label, group in groups]
 
 
-def view_live(s, now):
+def view_live(s, now, q):
     header = ["id", "cpu", "ram_gb", "nvme_gb", "sata_gb", "hdd_gb", "gpu", "ecc", "datacenter", "price_eur", "first_seen",
               "age_seconds", "baseline_eur", "under_baseline_pct", "limit", "url", "kind"]
-    datacenter = {r[0]: r[1] for r in s.datacenters}
     rows = []
-    for id_, kind, ecc, first, _, price, _, _, _ in sorted(s.live, key=lambda r: (r[5], r[0])):
+    for id_, kind, ecc, first, _, price, *_ in sorted(s.select(q, s.live), key=lambda r: (r[5], r[0])):
         parts, base = kind_parts(kind), s.baselines.get(kind)
         rows.append([id_, parts["cpu"], parts["ram_gb"], parts["nvme_gb"], parts["sata_gb"], parts["hdd_gb"], parts["gpu"], bool(ecc),
-                     datacenter.get(id_), price, first, max(0, round(now - epoch(first))), base[0] if base else None,
+                     s.dc.get(id_) or None, price, first, max(0, round(now - epoch(first))), base[0] if base else None,
                      round((1 - price / base[0]) * 100, 1) if base else None,
                      "; ".join(rule["name"] for rule in s.rules["limits"] if kind_meets(kind, price, rule)),
                      f"{AUCTION_PAGE}?freetext={id_}", kind])
     return header, rows
 
 
-def view_kinds(s, now):
+def view_kinds(s, now, q):
+    """With a selection: the kinds of its offers; `live` and `cheapest_live_eur` count the selection's live offers,
+    and the baseline stays the kind's own."""
     header = ["kind", "cpu", "ram_gb", "baseline_eur", "offers_in_window", "live", "cheapest_live_eur"]
+    chosen = s.select(q)
+    wanted = {r[1] for r in chosen}
     cheapest, live = {}, {}
-    for r in s.live:
-        live[r[1]] = live.get(r[1], 0) + 1
-        cheapest[r[1]] = min(cheapest.get(r[1], r[5]), r[5])
+    for r in chosen:
+        if not r[6]:
+            live[r[1]] = live.get(r[1], 0) + 1
+            cheapest[r[1]] = min(cheapest.get(r[1], r[5]), r[5])
     return header, [[kind, (parts := kind_parts(kind))["cpu"], parts["ram_gb"], median, count, live.get(kind, 0), cheapest_now]
-                    for kind, median, count, cheapest_now in kind_rows(s.baselines, cheapest)]
+                    for kind, median, count, cheapest_now in kind_rows(s.baselines, cheapest) if kind in wanted]
 
 
 def view_datacenters(s, now):
     header = ["datacenter", "live", "median_live_eur", "gone_last_30_days", "median_gone_last_30_days_eur"]
     live, gone = {}, {}
-    for _, name, is_gone, price, _ in s.datacenters:
-        if name:
-            (gone if is_gone else live).setdefault(re.match(r"[A-Za-z]*", name).group(), []).append(price)
+    since = iso(s.now - 30 * 86400)
+    for r in s.rows:
+        if (name := s.dc.get(r[0])) and (not r[6] or r[4] >= since):
+            (gone if r[6] else live).setdefault(re.match(r"[A-Za-z]*", name).group(), []).append(r[5])
     return header, [[prefix, len(live.get(prefix, [])), median_or_none(live.get(prefix, [])), len(gone.get(prefix, [])),
                      median_or_none(gone.get(prefix, []))] for prefix in sorted(set(live) | set(gone))]
 
 
+def view_filters(s, now):
+    header = ["filter", "value", "offers", "live"]
+    counts = {"ram_gb": {}, "datacenter": {}}
+    for r in s.rows:
+        for name, value in (("ram_gb", s.parts(r[1])["ram_gb"]), ("datacenter", datacenter_prefix(s.dc.get(r[0])))):
+            if value is not None:
+                entry = counts[name].setdefault(value, [0, 0])
+                entry[0] += 1
+                entry[1] += 0 if r[6] else 1
+    return header, [[name, value, offers, live] for name, values in counts.items()
+                    for value, (offers, live) in sorted(values.items(), key=lambda kv: (-kv[1][0], kv[0]))]
+
+
+def view_overview(s, now, q):
+    header = ["covers_from", "kinds", "live", "cheapest_live_eur", "median_live_eur", "appeared_last_24h", "gone_last_24h",
+              "median_gone_last_7_days_eur", "lowest_gone_last_7_days_eur", "half_gone_within_seconds", "gone_under_two_minutes_pct"]
+    chosen = s.select(q)
+    if not chosen:
+        return header, []
+    day, week = iso(s.now - 86400), iso(s.now - 7 * 86400)
+    live = [r[5] for r in chosen if not r[6]]
+    gone_week = [r[5] for r in chosen if r[6] and r[4] >= week]
+    went = sorted(epoch(r[4]) - epoch(r[3]) for r in chosen if r[6] and r[3] >= week and s.saw_appear(r))
+    return header, [[min(r[3] for r in chosen)[:10], len({r[1] for r in chosen}), len(live), min(live, default=None),
+                     median_or_none(live), sum(1 for r in chosen if r[3] >= day), sum(1 for r in chosen if r[6] and r[4] >= day),
+                     median_or_none(gone_week), min(gone_week, default=None),
+                     nearest_rank(went, 0.5) if went else None,
+                     round(sum(1 for w in went if w < QUICK_SECONDS) / len(went) * 100, 1) if went else None]]
+
+
+def view_market_daily(s, now, q):
+    header = ["day", "appeared", "gone", "live_at_end_of_day", "median_eur", "lowest_eur", "p25_eur", "p75_eur"]
+    chosen = s.select(q)
+    if not chosen:
+        return header, []
+    days = days_between(min(r[3] for r in chosen)[:10], s.days[-1])
+    appeared, prices = {}, {}
+    for r in chosen:
+        appeared[r[3][:10]] = appeared.get(r[3][:10], 0) + 1
+        if r[6]:
+            prices.setdefault(r[4][:10], []).append(r[5])
+    live = live_at_end_of_day([(r[3][:10], r[4][:10] if r[6] else None) for r in chosen], days)
+    rows = []
+    for day in days:
+        went = sorted(prices.get(day, []))
+        rows.append([day, appeared.get(day, 0), len(went), live[day], median_or_none(went), min(went, default=None),
+                     nearest_rank(went, 0.25) if went else None, nearest_rank(went, 0.75) if went else None])
+    return header, rows
+
+
+BREAKDOWN_ROWS = 50
+
+
+def view_breakdown(s, now, q):
+    header = ["value", "live", "cheapest_live_eur", "median_live_eur", "gone_last_30_days", "median_gone_last_30_days_eur"]
+    by = {"ram_gb": lambda r: s.parts(r[1])["ram_gb"], "cpu": lambda r: s.parts(r[1])["cpu"],
+          "storage": lambda r: s.parts(r[1])["storage"], "datacenter": lambda r: datacenter_prefix(s.dc.get(r[0]))}[q["by"]]
+    groups = {}
+    for r in s.select(q):
+        if (value := by(r)) is not None:
+            groups.setdefault(value, []).append(r)
+    since = iso(s.now - 30 * 86400)
+    rows = []
+    for value, group in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:BREAKDOWN_ROWS]:
+        live = [r[5] for r in group if not r[6]]
+        gone = [r[5] for r in group if r[6] and r[4] >= since]
+        rows.append([value, len(live), min(live, default=None), median_or_none(live), len(gone), median_or_none(gone)])
+    return header, rows
+
+
+def view_offers(s, now, q):
+    """Ages and lifetimes are as of the feed's last read, so that the view is the same for a version of the feed."""
+    header = ["id", "cpu", "ram_gb", "nvme_gb", "sata_gb", "hdd_gb", "gpu", "ecc", "datacenter", "first_price_eur", "price_eur",
+              "first_seen", "last_seen", "state", "lifetime_seconds", "baseline_eur", "under_baseline_pct", "url"]
+    since, state = iso(s.now - q["days"] * 86400), q.get("state")
+    read = epoch(max((r[4] for r in s.live), default=max((r[4] for r in s.rows), default=iso(s.now))))
+    seen = [r for r in s.select(q) if (not r[6] or r[4] >= since) and state in (None, "gone" if r[6] else "live")]
+    rows = []
+    for r in sorted(seen, key=lambda r: (r[3], r[0]), reverse=True)[:OFFERS_LIMIT]:
+        parts, base = s.parts(r[1]), s.baselines.get(r[1])
+        rows.append([r[0], parts["cpu"], parts["ram_gb"], parts["nvme_gb"], parts["sata_gb"], parts["hdd_gb"], parts["gpu"], bool(r[2]),
+                     s.dc.get(r[0]) or None, r[9], r[5], r[3], r[4], "gone" if r[6] else "live",
+                     (epoch(r[4]) if r[6] else read) - epoch(r[3]) if s.saw_appear(r) else None,
+                     base[0] if base else None, round((1 - r[5] / base[0]) * 100, 1) if base else None,
+                     f"{AUCTION_PAGE}?freetext={r[0]}"])
+    return header, rows
+
+
 # What a path answers; `timed` views have a column that depends on the clock, so they are rendered at each
 # request from the snapshot, which is what is computed once for a version of the feed.
+# A view that takes parameters (`accepts`) is called with the query's, checked; one that takes none refuses any.
+View = collections.namedtuple("View", "function timed accepts", defaults=(False, frozenset()))
+FILTERS = frozenset(FILTER_NAMES)
 VIEWS = {
-    "/views/summary.csv": (view_summary, True),
-    "/views/limits.csv": (view_limits, False),
-    "/views/groups-daily.csv": (view_groups_daily, False),
-    "/views/flow-daily.csv": (view_flow_daily, False),
-    "/views/limits-daily.csv": (view_limits_daily, False),
-    "/views/lifetimes.csv": (view_lifetimes, False),
-    "/views/live.csv": (view_live, True),
-    "/views/kinds.csv": (view_kinds, False),
-    "/views/datacenters.csv": (view_datacenters, False),
+    "/views/summary.csv": View(view_summary, True),
+    "/views/limits.csv": View(view_limits),
+    "/views/groups-daily.csv": View(view_groups_daily),
+    "/views/flow-daily.csv": View(view_flow_daily),
+    "/views/limits-daily.csv": View(view_limits_daily),
+    "/views/lifetimes.csv": View(view_lifetimes, False, FILTERS),
+    "/views/live.csv": View(view_live, True, FILTERS),
+    "/views/kinds.csv": View(view_kinds, False, FILTERS),
+    "/views/datacenters.csv": View(view_datacenters),
+    "/views/filters.csv": View(view_filters),
+    "/views/overview.csv": View(view_overview, False, FILTERS),
+    "/views/market-daily.csv": View(view_market_daily, False, FILTERS),
+    "/views/breakdown.csv": View(view_breakdown, False, FILTERS | {"by"}),
+    "/views/offers.csv": View(view_offers, False, FILTERS | {"days", "state"}),
 }
+
+# The bodies kept for a version of the feed: the least recently asked go first, past either bound.
+KEPT_BODIES = 128
+KEPT_BYTES = 8 * 1024 * 1024
 
 
 class Views:
@@ -1008,7 +1257,9 @@ class Views:
         self.record = None
         self.key = None
         self.snapshot = None
-        self.bodies = {}
+        self.bodies = collections.OrderedDict()
+        self.kept_bytes = 0
+        self.datacenters = {}
         self.computed = 0
 
     def _open(self):
@@ -1025,26 +1276,41 @@ class Views:
                 self.record = None
                 return False
 
-    def get(self, path):
-        """(body, version's date as an HTTP date), or None for a path that is not a view. Raises sqlite3.Error."""
-        if path not in VIEWS:
+    def _keep(self, key, body):
+        if len(body) > KEPT_BYTES:
+            return
+        self.bodies[key] = body
+        self.kept_bytes += len(body)
+        while len(self.bodies) > KEPT_BODIES or self.kept_bytes > KEPT_BYTES:
+            self.kept_bytes -= len(self.bodies.popitem(last=False)[1])
+
+    def get(self, path, query=""):
+        """(body, version's date as an HTTP date), or None for a path that is not a view.
+        Raises Refused for a query the view does not take, and sqlite3.Error."""
+        view = VIEWS.get(path)
+        if view is None:
             return None
-        function, timed = VIEWS[path]
+        q = parse_query(query, view.accepts)
+        render = (lambda snapshot, now: view.function(snapshot, now, q)) if view.accepts else view.function
+        key = (path, tuple(sorted(q.items())))
         with self.lock:
             try:
                 now = self.clock()
                 version = self._open()._meta("last_modified") or ""
-                key = version or int(now // 60)
-                if key != self.key or self.snapshot is None:
-                    self.snapshot, self.key, self.bodies = Snapshot(self.record, self.rules, now), key, {}
+                version_key = version or int(now // 60)
+                if version_key != self.key or self.snapshot is None:
+                    self.snapshot = Snapshot(self.record, self.rules, now, self.datacenters)
+                    self.key, self.bodies, self.kept_bytes = version_key, collections.OrderedDict(), 0
                     self.computed += 1
                 snapshot = self.snapshot
-                if timed:
-                    body = csv_bytes(*function(snapshot, now))
+                if view.timed:
+                    body = csv_bytes(*render(snapshot, now))
+                elif key in self.bodies:
+                    self.bodies.move_to_end(key)
+                    body = self.bodies[key]
                 else:
-                    if path not in self.bodies:
-                        self.bodies[path] = csv_bytes(*function(snapshot, now))
-                    body = self.bodies[path]
+                    body = csv_bytes(*render(snapshot, now))
+                    self._keep(key, body)
             except sqlite3.Error:
                 self.record = None
                 raise
@@ -1070,13 +1336,15 @@ class ViewHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _answer(self, head):
-        path = self.path.partition("?")[0]
+        path, _, query = self.path.partition("?")
         views = self.server.views
         try:
             if path == "/healthz":
                 ok = views.healthy()
                 return self._send(200 if ok else 503, b"ok\n" if ok else b"the record cannot be read\n", head=head, Cache_Control="no-store")
-            found = views.get(path)
+            found = views.get(path, query)
+        except Refused as e:
+            return self._send(400, f"{e}\n".encode(), head=head, Cache_Control="no-store")
         except Exception as e:                        # a request never ends anything but itself
             log(level="error", msg="view failed", error=type(e).__name__, path=path[:80])
             return self._send(500, b"error\n", head=head)
@@ -1333,7 +1601,7 @@ def self_test_serving(tmp, rules):
         assert response.getheader("Last-Modified") == "Fri, 15 Jan 2027 08:02:00 GMT"
         response, body = ask("HEAD", "/views/live.csv")
         assert response.status == 200 and body == b"" and int(response.getheader("Content-Length")) > 100
-        assert ask("GET", "/views/live.csv?x=1")[0].status == 200
+        assert ask("GET", "/views/live.csv?x=1")[0].status == 400 and ask("GET", "/views/live.csv?ram_gb=64")[0].status == 200
         health, body = ask("GET", "/healthz")
         assert health.status == 200 and body == b"ok\n"
 
@@ -1387,7 +1655,7 @@ def self_test_serving(tmp, rules):
             held.close()
         assert ask("GET", "/healthz")[0].status == 200
         original = VIEWS["/views/kinds.csv"]
-        VIEWS["/views/kinds.csv"] = (lambda s, n: 1 / 0, False)
+        VIEWS["/views/kinds.csv"] = View(lambda s, n, q: 1 / 0, False, FILTERS)
         try:
             assert ask("GET", "/views/kinds.csv")[0].status == 500
         finally:
@@ -1397,8 +1665,8 @@ def self_test_serving(tmp, rules):
         # An empty record: the header alone.
         empty = Views(os.path.join(tmp, "serving-empty.db"), rules, clock=lambda: now)
         Record(os.path.join(tmp, "serving-empty.db"), history).db.close()
-        for target, (function, _) in VIEWS.items():
-            rows = list(csv.reader(io.StringIO(empty.get(target)[0].decode())))
+        for target in VIEWS:
+            rows = list(csv.reader(io.StringIO(empty.get(target, "by=ram_gb" if "breakdown" in target else "")[0].decode())))
             assert (len(rows) == 1) == (target not in ("/views/limits.csv", "/views/lifetimes.csv")), target
         assert empty.get("/views/limits.csv")[1].endswith("GMT") and empty.healthy()
         missing = Views(os.path.join(tmp, "no-such.db"), rules)
@@ -1414,6 +1682,191 @@ def self_test_serving(tmp, rules):
         ViewHandler.timeout = handler_timeout
         for store_ in (record, usual):
             store_.db.close()
+
+
+def self_test_market(tmp, rules):
+    """The filters and the views of the market, on a record of known offers: a row of each, the empty
+    selection, each refusal, what is kept, and that a selection does not read the record again."""
+    global KEPT_BODIES, KEPT_BYTES, OFFERS_LIMIT
+    now, day = 1_800_000_000, 86400                   # 2027-01-15T08:00:00Z
+    history = rules["history"]
+    k64, k64n = (kind_of(_offer(0, 64, nvme, 0)) for nvme in ([512], []))
+    seed = os.path.join(tmp, "market-seed.jsonl.gz")
+    _seed_file(seed, [(1, k64, iso(now - 3 * day), iso(now - 3 * day + 3600), 50, 50), (2, k64n, iso(now - 2 * day), iso(now - 2 * day + 60), 30, 30)])
+    path = os.path.join(tmp, "market.db")
+    record = Record(path, history, seed)
+    o900, o901, o902 = _offer_at(900, 64, [512], 99, "FSN1-DC1"), _offer_at(901, 64, [512], 45, "HEL1-DC2"), _offer_at(902, 128, [512], 55, "FSN1-DC3")
+    o903 = dict(_offer_at(903, 64, [], 70, "NBG1-DC1"), cpu="Intel Xeon")
+    record.observe([o900], now)                       # 900 was in the first read: it has no lifetime
+    record.observe([o900, o901, o902], now + 60)
+    record.observe([o900, o901], now + 120)           # 902 went: it stayed 0 s
+    record.observe([o900, o903], now + 180)           # 901 went: it stayed 60 s
+    record.save_state({"mailed": {}, "failing_since": 0, "alerted": False, "up": True, "last_modified": "Fri, 15 Jan 2027 08:03:00 GMT"})
+    views = Views(path, rules, clock=lambda: now + 300)
+    table = lambda target: list(csv.reader(io.StringIO(views.get(*target.partition("?")[::2])[0].decode())))
+    refused = lambda target: _refusal(views, target) or ""
+    reads = []
+    views._open().db.set_trace_callback(lambda sql: reads.append(sql))
+
+    assert table("/views/overview.csv") == [
+        ["covers_from", "kinds", "live", "cheapest_live_eur", "median_live_eur", "appeared_last_24h", "gone_last_24h",
+         "median_gone_last_7_days_eur", "lowest_gone_last_7_days_eur", "half_gone_within_seconds", "gone_under_two_minutes_pct"],
+        ["2027-01-12", "4", "2", "70", "84.5", "4", "2", "47.5", "30", "0", "100"]]
+    assert table("/views/overview.csv?datacenter=FSN")[1] == ["2027-01-15", "2", "1", "99", "99", "2", "1", "55", "55", "0", "100"]
+    assert table("/views/overview.csv?datacenter=HEL,FSN")[1][1:3] == ["2", "1"] and table("/views/overview.csv?datacenter=FSN")[1][0] == "2027-01-15"
+    assert table("/views/overview.csv?min_price_eur=50&max_price_eur=60")[1][:3] == ["2027-01-12", "2", "0"]      # 50 and 55; the bounds count
+    assert table("/views/overview.csv?nvme=false&gpu=false&ecc=false")[1][:3] == ["2027-01-13", "2", "1"]
+    assert table("/views/overview.csv?cpu=XEON")[1][1:4] == ["1", "1", "70"] and table("/views/overview.csv?cpu=intel+xeon")[1][2] == "1"
+    assert table("/views/overview.csv?ecc=true") == table("/views/overview.csv?ram_gb=999") == [table("/views/overview.csv")[0]]
+    assert len(table("/views/overview.csv?cpu=no+such+cpu")) == 1                                                  # the empty selection: the header alone
+    assert table("/views/overview.csv?ram_gb=&nvme=&datacenter=&cpu=&min_price_eur=&gpu=") == table("/views/overview.csv")
+
+    assert table("/views/filters.csv") == [
+        ["filter", "value", "offers", "live"], ["ram_gb", "64", "5", "2"], ["ram_gb", "128", "1", "0"],
+        ["datacenter", "FSN", "2", "1"], ["datacenter", "HEL", "1", "0"], ["datacenter", "NBG", "1", "1"]]
+
+    daily = table("/views/market-daily.csv")
+    assert daily[0] == ["day", "appeared", "gone", "live_at_end_of_day", "median_eur", "lowest_eur", "p25_eur", "p75_eur"]
+    assert daily[1:] == [["2027-01-12", "1", "1", "0", "50", "50", "50", "50"], ["2027-01-13", "1", "1", "0", "30", "30", "30", "30"],
+                         ["2027-01-14", "0", "0", "0", "", "", "", ""], ["2027-01-15", "4", "2", "2", "50", "45", "45", "55"]], daily
+    assert table("/views/market-daily.csv?datacenter=FSN")[1:] == [["2027-01-15", "2", "1", "1", "55", "55", "55", "55"]]
+
+    header = ["value", "live", "cheapest_live_eur", "median_live_eur", "gone_last_30_days", "median_gone_last_30_days_eur"]
+    assert table("/views/breakdown.csv?by=ram_gb") == [header, ["64", "2", "70", "84.5", "3", "45"], ["128", "0", "", "", "1", "55"]]
+    assert table("/views/breakdown.csv?by=storage")[1:] == [["nvme", "1", "99", "99", "3", "50"], ["none", "1", "70", "70", "1", "30"]]
+    assert table("/views/breakdown.csv?by=datacenter")[1:] == [["FSN", "1", "99", "99", "1", "55"], ["HEL", "0", "", "", "1", "45"],
+                                                                ["NBG", "1", "70", "70", "0", ""]]
+    assert table("/views/breakdown.csv?by=cpu&ram_gb=128")[1:] == [["CPU", "0", "", "", "1", "55"]]
+    assert len(table("/views/breakdown.csv?by=cpu&nvme=true&ram_gb=1")) == 1
+
+    offers = table("/views/offers.csv")
+    assert offers[0] == ["id", "cpu", "ram_gb", "nvme_gb", "sata_gb", "hdd_gb", "gpu", "ecc", "datacenter", "first_price_eur", "price_eur",
+                         "first_seen", "last_seen", "state", "lifetime_seconds", "baseline_eur", "under_baseline_pct", "url"]
+    assert [r[0] for r in offers[1:]] == ["903", "902", "901", "900", "2", "1"]                                      # the newest first
+    assert offers[1] == ["903", "Intel Xeon", "64", "0", "0", "0", "false", "false", "NBG1-DC1", "70", "70",
+                         "2027-01-15T08:03:00Z", "2027-01-15T08:03:00Z", "live", "0", "", "", AUCTION_PAGE + "?freetext=903"]
+    assert offers[2][13:15] == ["gone", "0"] and offers[3][13:15] == ["gone", "60"] and offers[4][13:15] == ["live", ""]   # 900: of the first read
+    assert offers[5][8:15] == ["", "30", "30", "2027-01-13T08:00:00Z", "2027-01-13T08:01:00Z", "gone", ""]            # the seed's: no datacenter, no lifetime
+    assert [r[0] for r in table("/views/offers.csv?state=gone")[1:]] == ["902", "901", "2", "1"]
+    assert [r[0] for r in table("/views/offers.csv?state=live")[1:]] == ["903", "900"]
+    assert [r[0] for r in table("/views/offers.csv?days=1")[1:]] == ["903", "902", "901", "900"]
+    assert [r[0] for r in table("/views/offers.csv?days=30&datacenter=FSN&ram_gb=128")[1:]] == ["902"] and table("/views/offers.csv?days=7") == offers
+    OFFERS_LIMIT, limit = 2, OFFERS_LIMIT
+    try:
+        assert [r[0] for r in table("/views/offers.csv?days=2")[1:]] == ["903", "902"]
+    finally:
+        OFFERS_LIMIT = limit
+
+    assert [r[0] for r in table("/views/live.csv?ram_gb=64&nvme=false")[1:]] == ["903"] and len(table("/views/live.csv?cpu=nothing")) == 1
+    assert [r[0] for r in table("/views/live.csv?datacenter=FSN")[1:]] == ["900"]
+    assert len(table("/views/lifetimes.csv?ram_gb=64")) == 1 + 4 + 4 and len(table("/views/lifetimes.csv")) == 1 + 4 + 4 + 2
+    assert table("/views/lifetimes.csv?ram_gb=64")[1][:7] == ["under 50 EUR", "1", "60", "60", "60", "1", "0"]       # 901: 60 s; 902 is 128 GB
+    assert table("/views/lifetimes.csv?ram_gb=128")[1][:7] == ["under 50 EUR", "0", "", "", "", "", "0"] and table("/views/lifetimes.csv?ram_gb=128")[2][:3] == ["50 to 60 EUR", "1", "0"]
+
+    # Read once for a version, whatever the selections; a spelling of a selection is the same selection.
+    assert views.computed == 1 and sum("first_price FROM offers" in sql for sql in reads) == 1, reads
+    assert views.datacenters == {900: "FSN1-DC1", 901: "HEL1-DC2", 902: "FSN1-DC3", 903: "NBG1-DC1"}
+    before = len(views.bodies)
+    assert table("/views/overview.csv?ram_gb=128,64&nvme=true") == table("/views/overview.csv?nvme=true&ram_gb=64,128,64")
+    assert len(views.bodies) == before + 1
+
+    # What is kept is bounded: the least recently asked goes first, and a body over the bound is not kept.
+    KEPT_BODIES, kept = 3, KEPT_BODIES
+    try:
+        views.bodies.clear()
+        views.kept_bytes = 0
+        for ram in (64, 128, 32, 64, 16, 8):
+            table(f"/views/overview.csv?ram_gb={ram}")
+        assert len(views.bodies) == 3 and views.kept_bytes == sum(len(b) for b in views.bodies.values())
+        assert [key[1][0][1] for key in views.bodies] == [(64.0,), (16.0,), (8.0,)], list(views.bodies)
+        assert ("/views/overview.csv", (("ram_gb", (128.0,)),)) not in views.bodies and ("/views/overview.csv", (("ram_gb", (64.0,)),)) in views.bodies
+        KEPT_BYTES, kept_bytes = 1, KEPT_BYTES
+        try:
+            views.bodies.clear()
+            views.kept_bytes = 0
+            assert len(table("/views/overview.csv?ram_gb=64")) == 2 and not views.bodies and views.kept_bytes == 0
+        finally:
+            KEPT_BYTES = kept_bytes
+    finally:
+        KEPT_BODIES = kept
+    assert views.computed == 1
+
+    # Each refusal names the parameter, and repeats at most 40 characters of the value.
+    for target, parameter in [("/views/overview.csv?ram_gb=" + ",".join(str(n) for n in range(13)), "ram_gb"),
+                              ("/views/overview.csv?ram_gb=64x", "ram_gb"), ("/views/overview.csv?ram_gb=,64", "ram_gb"), ("/views/overview.csv?ram_gb=1.5", "ram_gb"),
+                              ("/views/overview.csv?nvme=yes", "nvme"), ("/views/overview.csv?gpu=TRUE", "gpu"), ("/views/overview.csv?ecc=1", "ecc"),
+                              ("/views/overview.csv?datacenter=fsn", "datacenter"), ("/views/overview.csv?datacenter=FSNX", "datacenter"),
+                              ("/views/overview.csv?datacenter=FSN,", "datacenter"), ("/views/overview.csv?datacenter=" + ",".join(["FSN"] * 13), "datacenter"),
+                              ("/views/overview.csv?cpu=" + "a" * 41, "cpu"), ("/views/overview.csv?cpu=a;b", "cpu"), ("/views/overview.csv?cpu=a%27%20OR%201%3D1", "cpu"),
+                              ("/views/overview.csv?cpu=a%0d%0ab", "cpu"), ("/views/overview.csv?min_price_eur=-1", "min_price_eur"),
+                              ("/views/overview.csv?max_price_eur=1e3", "max_price_eur"), ("/views/overview.csv?max_price_eur=nan", "max_price_eur"),
+                              ("/views/overview.csv?min_price_eur=1,5", "min_price_eur"), ("/views/overview.csv?ram_gb=64&ram_gb=128", "ram_gb"),
+                              ("/views/overview.csv?ram_gb=64&ram_gb=", "ram_gb"), ("/views/overview.csv?nope=1", "nope"), ("/views/overview.csv?by=cpu", "by"),
+                              ("/views/overview.csv?days=3", "days"), ("/views/overview.csv?state=live", "state"),
+                              ("/views/summary.csv?ram_gb=64", "ram_gb"), ("/views/limits.csv?nvme=true", "nvme"), ("/views/groups-daily.csv?x=1", "x"),
+                              ("/views/flow-daily.csv?cpu=a", "cpu"), ("/views/limits-daily.csv?gpu=true", "gpu"), ("/views/datacenters.csv?datacenter=FSN", "datacenter"),
+                              ("/views/filters.csv?ram_gb=64", "ram_gb"), ("/views/breakdown.csv", "by"), ("/views/breakdown.csv?by=", "by"),
+                              ("/views/breakdown.csv?by=price", "by"), ("/views/breakdown.csv?by=cpu&by=cpu", "by"), ("/views/offers.csv?days=0", "days"),
+                              ("/views/offers.csv?days=31", "days"), ("/views/offers.csv?days=x", "days"), ("/views/offers.csv?state=all", "state"),
+                              ("/views/live.csv?x=1", "x"), ("/views/kinds.csv?days=3", "days"), ("/views/lifetimes.csv?by=cpu", "by"),
+                              ("/views/overview.csv?" + "&".join(f"p{n}=1" for n in range(40)), "too many")]:
+        message = refused(target)
+        assert message.startswith(parameter), (target, message)
+    long_value = "".join(chr(65 + n % 26) for n in range(100))
+    for target in ("/views/overview.csv?cpu=" + long_value + "!", "/views/overview.csv?nvme=" + long_value, "/views/overview.csv?" + long_value + "=1"):
+        message = refused(target)
+        assert long_value[:40] in message and long_value[:41] not in message and len(message) < 140 and "\n" not in message, message
+    assert "?" in refused("/views/overview.csv?cpu=a%0d%0ab") and "\r" not in refused("/views/overview.csv?cpu=a%0d%0ab")
+    assert views.get("/views/other.csv", "ram_gb=bad") is None                                                      # a path that is not a view is a 404 first
+
+    # Over HTTP: a `400` with the one line, for GET and HEAD, and the record untouched.
+    handler_timeout = ViewHandler.timeout
+    ViewHandler.timeout = 1
+    server = serve(path, rules, "127.0.0.1", 0)
+    try:
+        for method in ("GET", "HEAD"):
+            connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+            connection.request(method, "/views/overview.csv?ram_gb=1%27%3B%20DROP%20TABLE%20offers%3B--")
+            response = connection.getresponse()
+            body = response.read()
+            connection.close()
+            assert response.status == 400 and response.getheader("Content-Type") == "text/plain; charset=utf-8", method
+            assert method == "HEAD" or body.startswith(b"ram_gb: ") and body.count(b"\n") == 1, body
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+        connection.request("GET", "/views/overview.csv?ram_gb=64")
+        assert connection.getresponse().status == 200
+        connection.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        ViewHandler.timeout = handler_timeout
+    assert record.db.execute("SELECT count(*) FROM offers").fetchone() == (6,)
+
+    # Baselines: a kind with ten offers gone in the window, and a live offer measured against it.
+    usual = Record(os.path.join(tmp, "market-usual.db"), history)
+    usual.observe([_offer_at(500 + n, 64, [512], 100, "FSN1-DC1") for n in range(10)], now - 10 * day)
+    usual.observe([_offer_at(600, 64, [512], 70, "FSN1-DC1")], now - 9 * day)
+    usual.save_state({"mailed": {}, "failing_since": 0, "alerted": False, "up": True, "last_modified": "Fri, 15 Jan 2027 08:03:00 GMT"})
+    based = Views(os.path.join(tmp, "market-usual.db"), rules, clock=lambda: now)
+    based_table = lambda target: list(csv.reader(io.StringIO(based.get(*target.partition("?")[::2])[0].decode())))
+    assert based_table("/views/kinds.csv?datacenter=FSN")[1:] == [[k64, "CPU", "64", "100", "10", "1", "70"]]
+    assert based_table("/views/kinds.csv?min_price_eur=80")[1:] == [[k64, "CPU", "64", "100", "10", "0", ""]]       # the kind's offers of 100, none live
+    assert len(based_table("/views/kinds.csv?ram_gb=128")) == 1 and len(based_table("/views/kinds.csv")) == 2
+    live_row = based_table("/views/offers.csv?days=10&state=live")[1]
+    assert live_row[0] == "600" and live_row[9:11] == ["70", "70"] and live_row[15:17] == ["100", "30"], live_row
+    assert based_table("/views/lifetimes.csv?ram_gb=64")[5][:7] == ["20% or more under its usual price", "0", "", "", "", "", "1"]
+    for store_ in (record, usual):
+        store_.db.close()
+
+
+def _refusal(views, target):
+    """The line a view refuses a query with, or None when it answers."""
+    path, _, query = target.partition("?")
+    try:
+        views.get(path, query)
+    except Refused as e:
+        return str(e)
+    return None
 
 
 def self_test_start(tmp):
@@ -1752,6 +2205,7 @@ def self_test():
 
         self_test_views(tmp, history, rules["limits"])
         self_test_serving(tmp, rules)
+        self_test_market(tmp, rules)
         self_test_start(tmp)
 
         # A record written before the fix: its seed rows the pod saw are put right at the next start, once.

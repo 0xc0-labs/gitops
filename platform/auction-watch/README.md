@@ -257,8 +257,10 @@ Loki keep 30 days; the record keeps 400).
   out. A value that is not a port is logged and the watching goes on without
   views.
 - **Only these**: `GET` and `HEAD` are answered; any other method is `405`, any
-  other path `404`. A path is looked up in a fixed table and a query string is
-  ignored: no part of a request reaches SQL or the filesystem as text.
+  other path `404`. A path is looked up in a fixed table, and its query string
+  is parsed against what that view takes (Filters, below): no part of a request
+  reaches SQL or the filesystem as text, the selection is made in Python over the
+  rows read once.
 - **Format**: `200`, `text/csv; charset=utf-8`, RFC 4180 (CRLF, a field quoted
   only when it holds a comma, a quote or a line break): a header row, then the
   rows; an empty result is the header alone. Column names are lowercase with
@@ -269,12 +271,22 @@ Loki keep 30 days; the record keeps 400).
   `watch.py`, and the mail says so). The IPv4 address and the 21% VAT are not
   in any view.
 - **Cheap**: a version of the feed (its `last-modified`, in `meta`) is read
-  once into memory in one read transaction, and every view is computed from that
-  until the next version: at most once for each. The response carries the
-  version's date as `Last-Modified` and `Cache-Control: max-age=60`. Two columns
-  depend on the clock, `feed_age_seconds` and `age_seconds`, so `summary` and
-  `live` are rendered at each request from what was read. A feed that sends no
-  `Last-Modified` has no version: then they are read again after a minute.
+  once into memory in one read transaction, whatever the selections asked, and
+  every view is computed from that until the next version: at most once for each
+  view and selection. The response carries the version's date as `Last-Modified`
+  and `Cache-Control: max-age=60`. Two columns depend on the clock,
+  `feed_age_seconds` and `age_seconds`, so `summary` and `live` are rendered at
+  each request from what was read (`live` over its few live rows). A feed that
+  sends no `Last-Modified` has no version: then they are read again after a
+  minute. The ages and lifetimes of `offers` are as of the feed's last read, not
+  of the request, so that it is computed once too.
+- **What is kept is bounded**: the bodies computed for a version are kept, a
+  selection spelt in any order or with empty parameters being the same one, at
+  most 128 of them and 8 MiB together; past either bound the least recently
+  asked goes first, and a body larger than 8 MiB is answered and not kept. The
+  next version drops them all. The datacenter of each offer whose body the record
+  kept is held as well (a name an offer, about 3 MB for 30,000), and an offer the
+  record drops is dropped from it.
 - **Apart from the watching**: a thread of the same process (`serve`), not a
   second container on the same script. The isolation a pass needs is in the
   connection and the bounds, which a container would not add: the views read
@@ -290,13 +302,20 @@ Loki keep 30 days; the record keeps 400).
   and the passes are as before.
 - **What a full set costs**: measured on a record of the size of 2026-11-28
   (20,044 offers, 1,130 kinds, 96 days, 29 MB with the offers' bodies): reading
-  the version takes 0.04 s, the nine views 0.2 s together, the resident memory
-  of the process rises by about 24 MB while they are held (the offers' columns,
-  not their bodies, and 0.14 MB of CSV), and that is released when the next
-  version replaces them. The pod's limit is 128Mi.
+  the version takes 0.04 s, the nine views then 0.2 s together, the resident
+  memory of the process rises by about 24 MB while they are held (the offers'
+  columns, not their bodies, and 0.14 MB of CSV), and that is released when the
+  next version replaces them. With the filters, the fourteen views and 1,200
+  different selections on the seed's 18,422 offers (`tracemalloc`): 5 ms a
+  selection, 13 MB traced for the full set and 15 MB at the peak with 128
+  bodies kept (0.3 MB). **The worst case of the bound** is 128 bodies of the
+  largest view, `offers` with its 2,000 rows, about 0.35 MB each: the 8 MiB bound
+  stops it at 8 MiB, so the views cost at most the 24 MB above, plus 8 MiB, plus
+  a selection in flight (under 1 MB). The pod's limit is 128Mi.
 
-Every view reads the offers as they are: the datacenter filters (`FSN`, `NBG`)
-do not apply to any of them, only to the mail. A day is a UTC day. An offer
+Every view reads the offers as they are: the datacenter filters of `rules.json`
+(`FSN`, `NBG`) do not apply to any of them, only to the mail. The `datacenter`
+parameter below is another thing: a request's own selection. A day is a UTC day. An offer
 "went" on the day of its `last_seen`, at its `last_price`, as `--history`
 counts it. The record's first day and the pod's first read carry what was
 already in the feed, so `appeared` is too high there.
@@ -308,10 +327,15 @@ already in the feed, so `appeared` is too high there.
 | `/views/groups-daily.csv` | a day and a group of `--history --groups` (64 and 128 GB, with and without NVMe), every day of the record | `day`, `group`, `offers` (that went that day), `median_eur`, `lowest_eur`, `live_at_end_of_day` |
 | `/views/flow-daily.csv` | a day | `day`, `appeared`, `gone`, `live_at_end_of_day` |
 | `/views/limits-daily.csv` | a day and a limit | `day`, `limit`, `offers` (that went meeting it), `lowest_eur`, plus `shape_offers` and `lowest_of_shape_eur`: the same for every offer of its shape that went, whatever its price |
-| `/views/lifetimes.csv` | a row of `--lifetimes` | `group`, `offers` (that went), `half_within_seconds`, `three_quarters_within_seconds`, `slowest_seconds`, `under_two_minutes`, `live`, plus `section`: which of its three tables the row is from |
-| `/views/live.csv` | an offer in the feed now, the cheapest first | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb` (the total of that type's drives), `gpu`, `ecc`, `datacenter`, `price_eur`, `first_seen`, `age_seconds`, `baseline_eur` (its kind's, empty when it has none), `under_baseline_pct` (negative when over it), `limit` (the limits it meets, joined with `; `, or empty), `url` (`https://www.hetzner.com/sb/?freetext=<id>`), plus `kind` |
-| `/views/kinds.csv` | a kind with a baseline, as `--kinds` | `kind`, `cpu`, `ram_gb`, `baseline_eur`, `offers_in_window`, `live`, `cheapest_live_eur` |
+| `/views/lifetimes.csv` | a row of `--lifetimes`; takes filters: the groups by price band and by how far under the baseline are then of the selection's offers, and the groups by limit are left out (they are of the whole market) | `group`, `offers` (that went), `half_within_seconds`, `three_quarters_within_seconds`, `slowest_seconds`, `under_two_minutes`, `live`, plus `section`: which of its three tables the row is from |
+| `/views/live.csv` | an offer in the feed now, the cheapest first; takes filters | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb` (the total of that type's drives), `gpu`, `ecc`, `datacenter`, `price_eur`, `first_seen`, `age_seconds`, `baseline_eur` (its kind's, empty when it has none), `under_baseline_pct` (negative when over it), `limit` (the limits it meets, joined with `; `, or empty), `url` (`https://www.hetzner.com/sb/?freetext=<id>`), plus `kind` |
+| `/views/kinds.csv` | a kind with a baseline, as `--kinds`; takes filters: then the kinds of the selection's offers, `live` and `cheapest_live_eur` counting its live offers, and the baseline stays the kind's own | `kind`, `cpu`, `ram_gb`, `baseline_eur`, `offers_in_window`, `live`, `cheapest_live_eur` |
 | `/views/datacenters.csv` | a datacenter prefix, from the offers whose body the record kept (not the seed's) | `datacenter`, `live`, `median_live_eur`, `gone_last_30_days`, `median_gone_last_30_days_eur` |
+| `/views/filters.csv` | what a board can offer to choose from: a value of `ram_gb` or of `datacenter` (its three letters), the values with the most offers first within each filter | `filter`, `value`, `offers` (in the record), `live`; takes no filter, so a variable's options do not shrink with the selection |
+| `/views/overview.csv` | the selection, one row; the header alone when it holds no offer | `covers_from` (the first day it has offers), `kinds`, `live`, `cheapest_live_eur`, `median_live_eur`, `appeared_last_24h`, `gone_last_24h`, `median_gone_last_7_days_eur`, `lowest_gone_last_7_days_eur` (of the price they went for), `half_gone_within_seconds` and `gone_under_two_minutes_pct` (of the offers this pod saw appear in the last 7 days that have gone, counted as `--lifetimes` counts them: not the seed's, not those of the pod's first read) |
+| `/views/market-daily.csv` | a day, from the selection's first to the record's last | `day`, `appeared`, `gone`, `live_at_end_of_day`, and `median_eur`, `lowest_eur`, `p25_eur`, `p75_eur` of the price the offers that went that day went for (nearest rank; empty on a day none went) |
+| `/views/breakdown.csv?by=` | a value of the dimension, the values with the most offers first, at most 50 | `value`, `live`, `cheapest_live_eur`, `median_live_eur`, `gone_last_30_days`, `median_gone_last_30_days_eur`. `by` is required: `ram_gb`, `cpu`, `datacenter` (the three letters; only offers with a body) or `storage` (the drive types the kind has, joined with `+` in the order `nvme`, `sata`, `hdd`: `nvme`, `nvme+hdd`, or `none`) |
+| `/views/offers.csv` | an offer seen in the last `days` (1 to 30, 7 when absent), live or gone, the newest first (by `first_seen`), at most 2,000; also takes `state=live` or `state=gone` | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb`, `gpu`, `ecc`, `datacenter`, `first_price_eur`, `price_eur` (the live price, or the price it went for), `first_seen`, `last_seen`, `state`, `lifetime_seconds` (first to last sighting for one that went, its age at the feed's last read for a live one; empty for an offer the pod did not see appear), `baseline_eur`, `under_baseline_pct` (positive when cheaper than the baseline), `url` |
 | `/healthz` | `200` when the record can be read, else `503` | |
 
 `live_at_end_of_day` is the offers that had appeared by the end of that day and
@@ -319,11 +343,49 @@ had not yet gone; the record's own day, today, counts the offers still in the
 feed. A row of `groups-daily` or `limits-daily` for a day when nothing went has
 `offers` at `0` and no median or lowest.
 
+### Filters
+
+`live`, `kinds`, `lifetimes`, `overview`, `market-daily`, `breakdown` and
+`offers` take the same filters, all optional, as query parameters; each keeps an
+offer that meets all the ones given.
+
+| Parameter | Value | Keeps an offer when |
+|---|---|---|
+| `ram_gb` | whole numbers separated by commas, at most 12 | its RAM is one of them |
+| `nvme` | `true` or `false` | it has NVMe drives, or has none |
+| `datacenter` | prefixes of three capital letters separated by commas, at most 12 (`FSN,NBG,HEL`) | its datacenter starts with one of them |
+| `cpu` | 1 to 40 characters of letters, digits, space, `.`, `+`, `-` | its CPU name holds the text, whatever the case |
+| `min_price_eur`, `max_price_eur` | a number, up to 6 digits and 4 decimals | its price is in the range, bounds included: the live price for a live offer, the price it went for otherwise |
+| `gpu`, `ecc` | `true` or `false` | it has one, or not |
+
+An absent parameter, or one with an empty value, filters nothing: a Grafana
+variable set to "All" sends an empty value. A parameter the view does not take
+(`summary`, `limits`, `groups-daily`, `flow-daily`, `limits-daily` and
+`datacenters` take none, nor does `filters`), a value outside the table or a
+parameter given twice is a `400`, `text/plain`, one line that names the
+parameter and repeats at most 40 characters of the value.
+
+**The datacenter's limit.** The record knows an offer's datacenter only when it
+kept the offer's body, and the seed's rows have none. With `datacenter` set,
+those rows are out of the selection, so the market it describes starts when the
+pod began: `covers_from` in `overview` gives the first day the selection covers.
+`breakdown?by=datacenter` and `filters` count the offers with a body alone, and
+`datacenter` is empty in `offers` for a seed's row.
+
 To read one by hand, with the pod's own `wget`, which reaches the loopback port
 the network policy does not govern:
 
 ```sh
 kubectl -n auction-watch exec deploy/auction-watch -- wget -qO- http://127.0.0.1:8080/views/summary.csv
+```
+
+With two filters, the offers of 64 or 128 GB with NVMe in Falkenstein or Helsinki
+that went in the last 3 days, and what the market of that selection looks like
+(the `&` is quoted for the shell):
+
+```sh
+kubectl -n auction-watch exec deploy/auction-watch -- wget -qO- 'http://127.0.0.1:8080/views/offers.csv?ram_gb=64,128&nvme=true&datacenter=FSN,HEL&days=3&state=gone'
+kubectl -n auction-watch exec deploy/auction-watch -- wget -qO- 'http://127.0.0.1:8080/views/overview.csv?ram_gb=64,128&datacenter=FSN,HEL'
 ```
 
 ## How to read a pass
