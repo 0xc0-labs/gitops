@@ -412,19 +412,25 @@ shows the market, not the operator's limits.
 
 #### The filters
 
-Variables at the top, sent to every view that takes them as the query
-parameters of [`platform/auction-watch/README.md`, Filters][auction-filters]:
+Seven variables at the top, each of the whole board: sent to every view that
+takes them, as the query parameters of
+[`platform/auction-watch/README.md`, Filters][auction-filters], so each narrows
+every block (the feed's age alone takes none). Each has a description, shown on
+hovering its label, of what it keeps:
 
 | Variable | Sent as | Values |
 |---|---|---|
 | RAM | `ram_gb` | several, from the view `filters`: shown `64 GB`, sent `64` |
 | NVMe | `nvme` | Any, With, Without |
 | Datacenter | `datacenter` | several, from the view `filters`: the prefix, `FSN` |
-| CPU | `cpu` | text, part of the CPU's name |
-| Max price (EUR) | `max_price_eur` | a number |
+| CPU | `cpu` | text, part of the CPU's name: `Ryzen 5`, `i7-7700` |
+| Max price (EUR) | `max_price_eur` | a number: `90` |
 | GPU, ECC | `gpu`, `ecc` | Any, Yes, No |
-| State | `state` | Any, Live, Gone: the recent offers' table alone |
-| Days | `days` | 1, 3, 7, 14, 30 (7): the recent offers' table alone |
+
+A control that belongs to one block stays on it, not among these: a filter
+up there that left most of the board as it was read as one that did nothing
+(gitops#766). Recent offers asks for a fixed 7 days, live and gone, and
+its State column is filtered in the table's own header.
 
 The views take an empty value as no filter, so "All" and "Any" send one: a
 several-value variable's All is `*`, which Infinity's
@@ -441,7 +447,8 @@ A value a view refuses is a `400` whose body is one line naming the filter and
 what it accepts (`cpu: 1 to 40 letters, digits, spaces, . + -; got '…'`). The
 data source lets it through (The data source, above), so the strip gives its
 whole width to that line, and every other chart says the same line in place of
-its data; the two tables say a filter was refused and that the strip says
+its data. Every message a chart draws wraps at its panel's own width, never
+past it; the two tables say a filter was refused and that the strip says
 which. Where a frame reached a block without its meta, the line is rebuilt
 from the variables' own values, worded as the view words it, for the two
 filters a person types.
@@ -455,8 +462,8 @@ filters a person types.
 | Activity | Offers that appeared and went each day, and how many were live at its end (`market-daily`) |
 | How the market splits | By RAM, CPU (the ten with the most offers in the record, drawn the most gone in the last 30 days first), datacenter and storage: the live offers and their median price, and those that went in the last 30 days and theirs (`breakdown`) |
 | How fast offers go | Half and three quarters gone within, by price band and by how far under the kind's usual price (`lifetimes`) |
-| Live offers | The live offers, the ones furthest under their kind's usual price first, each opening the offer at Hetzner in a new tab (`live`) |
-| Recent offers | The offers of the last `days` days, the newest first, live or gone, and how long each lasted (`offers`). Its columns fit at 1512 px with the menu closed: the first price is not shown (empty on almost every row), first seen is month-day and time, and lasted is in its largest unit |
+| Live offers | The live offers, the ones furthest under their kind's usual price first, each opening the offer at Hetzner in a new tab (`live`). Its age is in its largest unit, so its columns fit at 1512 px with the menu docked |
+| Recent offers | The offers first seen in the last 7 days, the newest first, live and gone, and how long each lasted (`offers`, `days=7`); State is filtered in its header, Grafana's column filter. Its columns fit at 1512 px with the menu docked: the first price is not shown (empty on almost every row), nor whether the price is under or over its usual price in words (vs usual says it by number and colour), first seen is month-day and time, lasted is in its largest unit, and the CPU column narrows first |
 | Kinds | The kinds with the most offers, read as servers: their usual price, how many offers, how many live and the cheapest of those (`kinds`) |
 
 Each block says what its numbers leave out, in its description and, where it
