@@ -452,12 +452,20 @@ class Record:
 
     def baselines(self, now):
         """{kind: baseline} for every kind that has one."""
-        by_kind = {}
+        return self.usual_prices(now)[0]
+
+    def usual_prices(self, now):
+        """({kind: baseline}, {group: baseline}) for every kind and every group that has one, from one read
+        of the offers that went in the window: a group's is a kind's, over the offers of all its kinds."""
+        by_kind, by_group = {}, {}
         for kind, price, seen in self.db.execute(
                 "SELECT kind, last_price, last_seen FROM offers WHERE gone=1 AND last_seen>=? AND last_seen<?",
                 (iso(now - self.history["window_days"] * 86400), iso(now))):
             by_kind.setdefault(kind, []).append((price, seen))
-        return {k: b for k, rows in by_kind.items() if (b := self._summarize(rows))}
+        for kind, rows in by_kind.items():
+            by_group.setdefault(group_of(kind), []).extend(rows)
+        summarized = lambda groups: {k: b for k, rows in groups.items() if (b := self._summarize(rows))}
+        return summarized(by_kind), summarized(by_group)
 
     def load_state(self):
         meta = dict(self.db.execute("SELECT key, value FROM meta"))
@@ -654,6 +662,13 @@ def kind_parts(kind):
     total = lambda drives_: sum(int(size) for size in drives_.partition(":")[2].split("+") if size)
     return {"cpu": cpu, "ram_gb": float(ram[:-2]), "nvme_gb": total(nvme), "sata_gb": total(sata),
             "hdd_gb": total(hdd), "gpu": gpu == "gpu"}
+
+
+def group_of(kind):
+    """A kind without its drives: `CPU|RAM|gpu` or `CPU|RAM|nogpu`. What servers alike go for when their
+    kind is too rare to have a baseline (README.md)."""
+    cpu, ram, _, _, _, gpu = kind.rsplit("|", 5)
+    return f"{cpu}|{ram}|{gpu}"
 
 
 def kind_meets(kind, price, rule):
@@ -979,7 +994,7 @@ class Snapshot:
                         "SELECT id, json_extract(offer, '$.Details.Datacenter.Name') FROM offers"
                         " WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(missing),)):
                     self.dc[id_] = sys.intern(name) if isinstance(name, str) else ""
-            self.baselines = record.baselines(now)
+            self.baselines, self.group_baselines = record.usual_prices(now)
         finally:
             record.db.execute("COMMIT")
         self.live = [r for r in self.rows if not r[6]]
@@ -997,6 +1012,15 @@ class Snapshot:
             parts["storage"] = "+".join(t for t in ("nvme", "sata", "hdd") if parts[t + "_gb"]) or "none"
             self._parts[kind] = parts
         return self._parts[kind]
+
+    def usual(self, kind):
+        """(baseline, basis) an offer of this kind is compared with in `live` and `offers`: its kind's,
+        `kind`; else its group's, `group`; else (None, None). The mail and the other views keep the kind's alone."""
+        if (base := self.baselines.get(kind)) is not None:
+            return base, "kind"
+        if (base := self.group_baselines.get(group_of(kind))) is not None:
+            return base, "group"
+        return None, None
 
     def saw_appear(self, row):
         """An offer this pod saw appear: not the seed's, not one of its first read (`--lifetimes`)."""
@@ -1038,6 +1062,13 @@ def in_order(s, rows, order):
 
 def under_baseline_pct(price, base):
     return round((1 - price / base[0]) * 100, 1) if base else None
+
+
+def usual_columns(s, kind, price):
+    """`baseline_eur`, `under_baseline_pct` and `baseline_basis` of `live` and `offers`, and the basis as a
+    number for the end of the row, `baseline_is_group`: Grafana adds a number to another, and reads no word."""
+    base, basis = s.usual(kind)
+    return [base[0] if base else None, under_baseline_pct(price, base), basis], None if basis is None else int(basis == "group")
 
 
 def view_summary(s, now):
@@ -1113,22 +1144,22 @@ def view_lifetimes(s, now, q):
 
 def view_live(s, now, q):
     header = ["id", "cpu", "ram_gb", "nvme_gb", "sata_gb", "hdd_gb", "gpu", "ecc", "datacenter", "price_eur", "first_seen",
-              "age_seconds", "baseline_eur", "under_baseline_pct", "limit", "url", "kind"]
+              "age_seconds", "baseline_eur", "under_baseline_pct", "baseline_basis", "limit", "url", "kind", "baseline_is_group"]
     if "order" in q:
         live = in_order(s, s.select(q, s.live), q["order"])
     else:
         def furthest_under(r):
-            under = under_baseline_pct(r[5], s.baselines.get(r[1]))
+            under = under_baseline_pct(r[5], s.usual(r[1])[0])
             return under is None, -(under or 0), r[5], r[0]
         live = sorted(s.select(q, s.live), key=furthest_under)
     rows = []
     for id_, kind, ecc, first, _, price, *_ in live:
-        parts, base = s.parts(kind), s.baselines.get(kind)
+        parts = s.parts(kind)
+        usual, is_group = usual_columns(s, kind, price)
         rows.append([id_, parts["cpu"], parts["ram_gb"], parts["nvme_gb"], parts["sata_gb"], parts["hdd_gb"], parts["gpu"], bool(ecc),
-                     s.dc.get(id_) or None, price, first, max(0, round(now - epoch(first))), base[0] if base else None,
-                     under_baseline_pct(price, base),
+                     s.dc.get(id_) or None, price, first, max(0, round(now - epoch(first))), *usual,
                      "; ".join(rule["name"] for rule in s.rules["limits"] if kind_meets(kind, price, rule)),
-                     f"{AUCTION_PAGE}?freetext={id_}", kind])
+                     f"{AUCTION_PAGE}?freetext={id_}", kind, is_group])
     return header, rows
 
 
@@ -1232,18 +1263,20 @@ def view_offers(s, now, q):
     """Ages and lifetimes are as of the feed's last read, so that the view is the same for a version of the feed.
     An `order` reorders the newest OFFERS_LIMIT: it never changes which offers come."""
     header = ["id", "cpu", "ram_gb", "nvme_gb", "sata_gb", "hdd_gb", "gpu", "ecc", "datacenter", "first_price_eur", "price_eur",
-              "first_seen", "last_seen", "state", "lifetime_seconds", "baseline_eur", "under_baseline_pct", "url"]
+              "first_seen", "last_seen", "state", "lifetime_seconds", "baseline_eur", "under_baseline_pct", "baseline_basis", "url",
+              "baseline_is_group"]
     since, state = iso(s.now - q["days"] * 86400), q.get("state")
     read = epoch(max((r[4] for r in s.live), default=max((r[4] for r in s.rows), default=iso(s.now))))
     seen = [r for r in s.select(q) if (not r[6] or r[4] >= since) and state in (None, "gone" if r[6] else "live")]
     newest = sorted(seen, key=lambda r: (r[3], r[0]), reverse=True)[:OFFERS_LIMIT]
     rows = []
     for r in in_order(s, newest, q["order"]) if "order" in q else newest:
-        parts, base = s.parts(r[1]), s.baselines.get(r[1])
+        parts = s.parts(r[1])
+        usual, is_group = usual_columns(s, r[1], r[5])
         rows.append([r[0], parts["cpu"], parts["ram_gb"], parts["nvme_gb"], parts["sata_gb"], parts["hdd_gb"], parts["gpu"], bool(r[2]),
                      s.dc.get(r[0]) or None, r[9], r[5], r[3], r[4], "gone" if r[6] else "live",
                      (epoch(r[4]) if r[6] else read) - epoch(r[3]) if s.saw_appear(r) else None,
-                     base[0] if base else None, under_baseline_pct(r[5], base), f"{AUCTION_PAGE}?freetext={r[0]}"])
+                     *usual, f"{AUCTION_PAGE}?freetext={r[0]}", is_group])
     return header, rows
 
 
@@ -1615,11 +1648,11 @@ def self_test_serving(tmp, rules):
         assert lifetimes[3][:7] == ["60 to 100 EUR", "0", "", "", "", "", "1"]
         live = table("/views/live.csv")
         assert live[0] == ["id", "cpu", "ram_gb", "nvme_gb", "sata_gb", "hdd_gb", "gpu", "ecc", "datacenter", "price_eur", "first_seen",
-                           "age_seconds", "baseline_eur", "under_baseline_pct", "limit", "url", "kind"]
-        assert live[1:] == [["100", "CPU", "64", "512", "0", "0", "false", "false", "FSN1-DC1", "52", "2027-01-15T08:00:00Z", "300", "", "",
-                             rules["limits"][0]["name"], AUCTION_PAGE + "?freetext=100", k64],
-                            ["102", "CPU", "64", "512", "0", "0", "false", "false", "NBG1-DC3", "65", "2027-01-15T08:01:00Z", "240", "", "",
-                             "", AUCTION_PAGE + "?freetext=102", k64]], live
+                           "age_seconds", "baseline_eur", "under_baseline_pct", "baseline_basis", "limit", "url", "kind", "baseline_is_group"]
+        assert live[1:] == [["100", "CPU", "64", "512", "0", "0", "false", "false", "FSN1-DC1", "52", "2027-01-15T08:00:00Z", "300", "", "", "",
+                             rules["limits"][0]["name"], AUCTION_PAGE + "?freetext=100", k64, ""],
+                            ["102", "CPU", "64", "512", "0", "0", "false", "false", "NBG1-DC3", "65", "2027-01-15T08:01:00Z", "240", "", "", "",
+                             "", AUCTION_PAGE + "?freetext=102", k64, ""]], live
         assert table("/views/kinds.csv") == [["kind", "cpu", "ram_gb", "baseline_eur", "offers_in_window", "live", "cheapest_live_eur"]]
         assert table("/views/datacenters.csv") == [
             ["datacenter", "live", "median_live_eur", "gone_last_30_days", "median_gone_last_30_days_eur"],
@@ -1768,10 +1801,11 @@ def self_test_market(tmp, rules):
 
     offers = table("/views/offers.csv")
     assert offers[0] == ["id", "cpu", "ram_gb", "nvme_gb", "sata_gb", "hdd_gb", "gpu", "ecc", "datacenter", "first_price_eur", "price_eur",
-                         "first_seen", "last_seen", "state", "lifetime_seconds", "baseline_eur", "under_baseline_pct", "url"]
+                         "first_seen", "last_seen", "state", "lifetime_seconds", "baseline_eur", "under_baseline_pct", "baseline_basis", "url",
+                         "baseline_is_group"]
     assert [r[0] for r in offers[1:]] == ["903", "902", "901", "900", "2", "1"]                                      # the newest first
     assert offers[1] == ["903", "Intel Xeon", "64", "0", "0", "0", "false", "false", "NBG1-DC1", "70", "70",
-                         "2027-01-15T08:03:00Z", "2027-01-15T08:03:00Z", "live", "0", "", "", AUCTION_PAGE + "?freetext=903"]
+                         "2027-01-15T08:03:00Z", "2027-01-15T08:03:00Z", "live", "0", "", "", "", AUCTION_PAGE + "?freetext=903", ""]
     assert offers[2][13:15] == ["gone", "0"] and offers[3][13:15] == ["gone", "60"] and offers[4][13:15] == ["live", ""]   # 900: of the first read
     assert offers[5][8:15] == ["", "30", "30", "2027-01-13T08:00:00Z", "2027-01-13T08:01:00Z", "gone", ""]            # the seed's: no datacenter, no lifetime
     assert [r[0] for r in table("/views/offers.csv?state=gone")[1:]] == ["902", "901", "2", "1"]
@@ -1880,7 +1914,7 @@ def self_test_market(tmp, rules):
     assert based_table("/views/kinds.csv?min_price_eur=80")[1:] == [[k64, "CPU", "64", "100", "10", "0", ""]]       # the kind's offers of 100, none live
     assert len(based_table("/views/kinds.csv?ram_gb=128")) == 1 and len(based_table("/views/kinds.csv")) == 2
     live_row = based_table("/views/offers.csv?days=10&state=live")[1]
-    assert live_row[0] == "600" and live_row[9:11] == ["70", "70"] and live_row[15:17] == ["100", "30"], live_row
+    assert live_row[0] == "600" and live_row[9:11] == ["70", "70"] and live_row[15:18] == ["100", "30", "kind"] and live_row[19] == "0", live_row
     assert based_table("/views/lifetimes.csv?ram_gb=64")[5][:7] == ["20% or more under its usual price", "0", "", "", "", "", "1"]
     for store_ in (record, usual):
         store_.db.close()
@@ -1945,6 +1979,50 @@ def self_test_orders(tmp, rules):
         if view not in ("/views/live.csv", "/views/offers.csv"):
             query = ("by=cpu&" if "breakdown" in view else "") + "order=price"
             assert _refusal(views, f"{view}?{query}") == "order: not a parameter of this view", view
+    record.db.close()
+
+
+def self_test_groups(tmp, rules):
+    """The usual price of a group in `live` and `offers`: taken by a kind with none, never by one with its own,
+    none for a group under the least history; `live`'s own order across both; the mail and the other views by the kind."""
+    now, day = 1_800_000_000, 86400
+    history = rules["history"]
+    record = Record(os.path.join(tmp, "groups.db"), history)
+    gone = ([_offer(300 + n, 64, [512], 100, "X") for n in range(10)] + [_offer(320 + n, 64, [], 50, "X") for n in range(10)]
+            + [_offer(340 + n, 128, [512], 90, "Y") for n in range(5)] + [_offer(360 + n, 128, [], 80, "Y") for n in range(4)])
+    record.observe(gone, now - 10 * day)
+    # X 64 GB: two kinds of ten offers, 100 and 50, so its group's is 75; Y 128 GB: nine offers in two kinds, too few.
+    own, own_far, other, rare = (_offer(11, 64, [512], 90, "X"), _offer(12, 64, [512], 70, "X"), _offer(13, 64, [1000], 60, "X"),
+                                 _offer(14, 128, [2000], 40, "Y"))
+    record.observe([own, own_far, other, rare], now)
+    record.save_state({"mailed": {}, "failing_since": 0, "alerted": False, "up": True, "last_modified": "Fri, 15 Jan 2027 08:00:00 GMT"})
+    kinds, groups = record.usual_prices(now)
+    x512, x0, x1000 = kind_of(own), kind_of(gone[10]), kind_of(other)
+    assert group_of(x1000) == group_of(x512) == "X|64GB|nogpu" and group_of(kind_of(_offer(0, 64, [], 0, "X", gpu=True))) == "X|64GB|gpu"
+    assert set(kinds) == {x512, x0} and kinds == record.baselines(now) and groups == {"X|64GB|nogpu": (75, 20, iso(now - 10 * day)[:10], iso(now - 10 * day)[:10])}
+    views = Views(os.path.join(tmp, "groups.db"), rules, clock=lambda: now + 60)
+    table = lambda target: list(csv.reader(io.StringIO(views.get(*target.partition("?")[::2])[0].decode())))
+
+    # live.csv: the furthest under first whichever the basis, none last; each with its basis.
+    live = table("/views/live.csv")
+    at = {name: live[0].index(name) for name in ("baseline_eur", "under_baseline_pct", "baseline_basis", "baseline_is_group")}
+    usual = lambda row: [row[i] for i in at.values()]
+    assert live[0][at["under_baseline_pct"] + 1] == "baseline_basis" and live[0][-1] == "baseline_is_group"
+    assert [r[0] for r in live[1:]] == ["12", "13", "11", "14"], live
+    assert [usual(r) for r in live[1:]] == [["100", "30", "kind", "0"], ["75", "20", "group", "1"], ["100", "10", "kind", "0"], ["", "", "", ""]]
+    assert [r[0] for r in table("/views/live.csv?order=price")[1:]] == ["14", "13", "12", "11"]       # `order` unchanged
+    # offers.csv: the same columns.
+    offers = table("/views/offers.csv")
+    at = {name: offers[0].index(name) for name in at}
+    assert offers[0][at["under_baseline_pct"] + 1] == "baseline_basis" and offers[0][-1] == "baseline_is_group"
+    assert {r[0]: usual(r) for r in offers[1:]} == {"11": ["100", "10", "kind", "0"], "12": ["100", "30", "kind", "0"],
+                                                     "13": ["75", "20", "group", "1"], "14": ["", "", "", ""]}
+    # The rest by the kind: kinds.csv, lifetimes.csv and the mail rule never take the group's.
+    assert {r[0] for r in table("/views/kinds.csv")[1:]} == {x0, x512}
+    assert next(r for r in table("/views/lifetimes.csv") if r[0] == "no baseline for its kind")[6] == "2"  # 13 and 14 are live, of no baseline
+    assert record.baseline(x1000, now) is None
+    assert history_hit(other, history, groups["X|64GB|nogpu"]) is not None                          # 20 % under its group's: a hit if it counted
+    assert matches([other], rules, lambda kind: record.baseline(kind, now), filtered=False) == []
     record.db.close()
 
 
@@ -2286,6 +2364,7 @@ def self_test():
         self_test_serving(tmp, rules)
         self_test_market(tmp, rules)
         self_test_orders(tmp, rules)
+        self_test_groups(tmp, rules)
         self_test_start(tmp)
 
         # A record written before the fix: its seed rows the pod saw are put right at the next start, once.
