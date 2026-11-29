@@ -1185,7 +1185,7 @@
     {
       "type": "table",
       "title": "Live offers, furthest under their usual price first",
-      "description": "Every offer in the feed now (live). Usual: its kind's usual price, the median over the watcher's window; under usual: how far under it, \u25bc under, \u25b2 over, green at 20 % or more, the watcher's own threshold for a bargain. Limit: the operator's limits it meets. The offer's number opens it at Hetzner, in a new tab.",
+      "description": "Every offer in the feed now (live), the furthest under its usual price first, and those of a kind with no usual price last. Usual: its kind's baseline, the median last price of the offers of that kind that went in the watcher's window (platform/auction-watch/README.md); a kind with too few offers has none. vs usual: the price against it, positive when dearer, \u25b2 over; negative when cheaper, \u25bc under, and far under at 20 % or more, the watcher's own threshold for a bargain. Most live offers are over their usual price: the ones under it go within minutes. Limit: the operator's limits it meets. The offer's number opens it at Hetzner, in a new tab.",
       "transparent": true,
       "id": 13,
       "gridPos": {
@@ -1406,12 +1406,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Under usual"
+              "options": "vs usual"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "percent"
+                "value": "suffix: %"
               },
               {
                 "id": "decimals",
@@ -1427,7 +1427,7 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "#8D99AB",
+                      "color": "#34D399",
                       "value": null
                     },
                     {
@@ -1435,8 +1435,8 @@
                       "value": 0
                     },
                     {
-                      "color": "#34D399",
-                      "value": 20
+                      "color": "#C9D2DE",
+                      "value": 0.0001
                     }
                   ]
                 }
@@ -1448,80 +1448,27 @@
                 }
               },
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "custom.width",
-                "value": 110
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "vs usual"
-            },
-            "properties": [
-              {
                 "id": "mappings",
                 "value": [
                   {
-                    "type": "special",
+                    "type": "range",
                     "options": {
-                      "match": "null",
+                      "from": 1000000000,
                       "result": {
-                        "text": "no usual price",
+                        "text": "\u2014",
                         "color": "#8D99AB",
                         "index": 0
                       }
                     }
                   },
                   {
-                    "type": "value",
+                    "type": "special",
                     "options": {
-                      "0": {
-                        "text": "= usual",
-                        "color": "#E7ECF3",
-                        "index": 1
-                      }
-                    }
-                  },
-                  {
-                    "type": "range",
-                    "options": {
-                      "from": -1000000,
-                      "to": -0.0001,
+                      "match": "null",
                       "result": {
-                        "text": "\u25b2 over",
+                        "text": "\u2014",
                         "color": "#8D99AB",
-                        "index": 2
-                      }
-                    }
-                  },
-                  {
-                    "type": "range",
-                    "options": {
-                      "from": 0.0001,
-                      "to": 19.9999,
-                      "result": {
-                        "text": "\u25bc under",
-                        "color": "#E7ECF3",
-                        "index": 3
-                      }
-                    }
-                  },
-                  {
-                    "type": "range",
-                    "options": {
-                      "from": 20,
-                      "to": 1000000,
-                      "result": {
-                        "text": "\u25bc far under",
-                        "color": "#34D399",
-                        "index": 4
+                        "index": 1
                       }
                     }
                   }
@@ -1535,7 +1482,98 @@
               },
               {
                 "id": "custom.width",
-                "value": 110
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Price is"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": 1000000000,
+                      "result": {
+                        "text": "no usual price",
+                        "color": "#8D99AB",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "no usual price",
+                        "color": "#8D99AB",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "= usual",
+                        "color": "#E7ECF3",
+                        "index": 2
+                      }
+                    }
+                  },
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": -1000000,
+                      "to": -20,
+                      "result": {
+                        "text": "\u25bc far under",
+                        "color": "#34D399",
+                        "index": 3
+                      }
+                    }
+                  },
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": -20,
+                      "to": -0.0001,
+                      "result": {
+                        "text": "\u25bc under",
+                        "color": "#34D399",
+                        "index": 4
+                      }
+                    }
+                  },
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": 0.0001,
+                      "to": 999999999,
+                      "result": {
+                        "text": "\u25b2 over",
+                        "color": "#C9D2DE",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 130
               }
             ]
           },
@@ -1607,13 +1645,7 @@
             "sum"
           ],
           "fields": ""
-        },
-        "sortBy": [
-          {
-            "displayName": "Under usual",
-            "desc": true
-          }
-        ]
+        }
       },
       "transformations": [
         {
@@ -1625,13 +1657,82 @@
         {
           "id": "calculateField",
           "options": {
-            "mode": "reduceRow",
+            "mode": "binary",
+            "alias": "price_to_usual",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "price_eur"
+                }
+              },
+              "operator": "/",
+              "right": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "baseline_eur"
+                }
+              }
+            },
+            "replaceFields": false
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "price_pct_of_usual",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "price_to_usual"
+                }
+              },
+              "operator": "*",
+              "right": {
+                "fixed": "100"
+              }
+            },
+            "replaceFields": false
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
             "alias": "vs usual",
-            "reduce": {
-              "include": [
-                "under_baseline_pct"
-              ],
-              "reducer": "lastNotNull"
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "price_pct_of_usual"
+                }
+              },
+              "operator": "-",
+              "right": {
+                "fixed": "100"
+              }
+            },
+            "replaceFields": false
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "Price is",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "vs usual"
+                }
+              },
+              "operator": "*",
+              "right": {
+                "fixed": "1"
+              }
             },
             "replaceFields": false
           }
@@ -1644,7 +1745,10 @@
               "gpu": true,
               "ecc": true,
               "sata_gb": true,
-              "first_seen": true
+              "first_seen": true,
+              "under_baseline_pct": true,
+              "price_to_usual": true,
+              "price_pct_of_usual": true
             },
             "indexByName": {
               "id": 0,
@@ -1655,8 +1759,8 @@
               "datacenter": 5,
               "price_eur": 6,
               "baseline_eur": 7,
-              "under_baseline_pct": 8,
-              "vs usual": 9,
+              "vs usual": 8,
+              "Price is": 9,
               "age_seconds": 10,
               "limit": 11,
               "url": 12
@@ -1670,10 +1774,24 @@
               "datacenter": "Datacenter",
               "price_eur": "Price",
               "baseline_eur": "Usual",
-              "under_baseline_pct": "Under usual",
               "age_seconds": "Age",
               "limit": "Limit"
             }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "vs usual",
+                "desc": false
+              },
+              {
+                "field": "Price",
+                "desc": false
+              }
+            ]
           }
         }
       ]
