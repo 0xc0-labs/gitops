@@ -866,6 +866,7 @@ class Refused(Exception):
 FILTER_NAMES = ("ram_gb", "nvme", "datacenter", "cpu", "min_price_eur", "max_price_eur", "gpu", "ecc")
 MAX_LIST = 12
 BREAKDOWNS = ("ram_gb", "cpu", "datacenter", "storage")
+ORDERS = ("server", "ram", "price")
 OFFERS_LIMIT = 2000
 
 
@@ -923,7 +924,7 @@ PARSERS = {
     "ram_gb": _rams, "nvme": _flag, "gpu": _flag, "ecc": _flag, "cpu": _text,
     "datacenter": _word_list(r"[A-Z]{3}", "prefixes of three capital letters separated by commas"),
     "min_price_eur": _price, "max_price_eur": _price,
-    "by": _choice(*BREAKDOWNS), "state": _choice("live", "gone"), "days": _days,
+    "by": _choice(*BREAKDOWNS), "state": _choice("live", "gone"), "days": _days, "order": _choice(*ORDERS),
 }
 
 
@@ -1021,6 +1022,24 @@ class Snapshot:
         return kept
 
 
+# The orders `live` and `offers` take (README.md, The views), each a key of (the kind's parts, a row) that
+# ends on the id, so that a request gives the same rows in the same order every time.
+ORDER_KEYS = {
+    "server": lambda p, r: (p["cpu_fold"], p["ram_gb"], r[5], r[0]),
+    "ram": lambda p, r: (p["ram_gb"], r[5], p["cpu_fold"], r[0]),
+    "price": lambda p, r: (r[5], p["cpu_fold"], p["ram_gb"], r[0]),
+}
+
+
+def in_order(s, rows, order):
+    key = ORDER_KEYS[order]
+    return sorted(rows, key=lambda r: key(s.parts(r[1]), r))
+
+
+def under_baseline_pct(price, base):
+    return round((1 - price / base[0]) * 100, 1) if base else None
+
+
 def view_summary(s, now):
     header = ["record_from", "record_to", "days", "offers", "offers_from_seed", "kinds", "live", "feed_read_at", "feed_age_seconds"]
     if not s.rows:
@@ -1095,12 +1114,19 @@ def view_lifetimes(s, now, q):
 def view_live(s, now, q):
     header = ["id", "cpu", "ram_gb", "nvme_gb", "sata_gb", "hdd_gb", "gpu", "ecc", "datacenter", "price_eur", "first_seen",
               "age_seconds", "baseline_eur", "under_baseline_pct", "limit", "url", "kind"]
+    if "order" in q:
+        live = in_order(s, s.select(q, s.live), q["order"])
+    else:
+        def furthest_under(r):
+            under = under_baseline_pct(r[5], s.baselines.get(r[1]))
+            return under is None, -(under or 0), r[5], r[0]
+        live = sorted(s.select(q, s.live), key=furthest_under)
     rows = []
-    for id_, kind, ecc, first, _, price, *_ in sorted(s.select(q, s.live), key=lambda r: (r[5], r[0])):
-        parts, base = kind_parts(kind), s.baselines.get(kind)
+    for id_, kind, ecc, first, _, price, *_ in live:
+        parts, base = s.parts(kind), s.baselines.get(kind)
         rows.append([id_, parts["cpu"], parts["ram_gb"], parts["nvme_gb"], parts["sata_gb"], parts["hdd_gb"], parts["gpu"], bool(ecc),
                      s.dc.get(id_) or None, price, first, max(0, round(now - epoch(first))), base[0] if base else None,
-                     round((1 - price / base[0]) * 100, 1) if base else None,
+                     under_baseline_pct(price, base),
                      "; ".join(rule["name"] for rule in s.rules["limits"] if kind_meets(kind, price, rule)),
                      f"{AUCTION_PAGE}?freetext={id_}", kind])
     return header, rows
@@ -1203,20 +1229,21 @@ def view_breakdown(s, now, q):
 
 
 def view_offers(s, now, q):
-    """Ages and lifetimes are as of the feed's last read, so that the view is the same for a version of the feed."""
+    """Ages and lifetimes are as of the feed's last read, so that the view is the same for a version of the feed.
+    An `order` reorders the newest OFFERS_LIMIT: it never changes which offers come."""
     header = ["id", "cpu", "ram_gb", "nvme_gb", "sata_gb", "hdd_gb", "gpu", "ecc", "datacenter", "first_price_eur", "price_eur",
               "first_seen", "last_seen", "state", "lifetime_seconds", "baseline_eur", "under_baseline_pct", "url"]
     since, state = iso(s.now - q["days"] * 86400), q.get("state")
     read = epoch(max((r[4] for r in s.live), default=max((r[4] for r in s.rows), default=iso(s.now))))
     seen = [r for r in s.select(q) if (not r[6] or r[4] >= since) and state in (None, "gone" if r[6] else "live")]
+    newest = sorted(seen, key=lambda r: (r[3], r[0]), reverse=True)[:OFFERS_LIMIT]
     rows = []
-    for r in sorted(seen, key=lambda r: (r[3], r[0]), reverse=True)[:OFFERS_LIMIT]:
+    for r in in_order(s, newest, q["order"]) if "order" in q else newest:
         parts, base = s.parts(r[1]), s.baselines.get(r[1])
         rows.append([r[0], parts["cpu"], parts["ram_gb"], parts["nvme_gb"], parts["sata_gb"], parts["hdd_gb"], parts["gpu"], bool(r[2]),
                      s.dc.get(r[0]) or None, r[9], r[5], r[3], r[4], "gone" if r[6] else "live",
                      (epoch(r[4]) if r[6] else read) - epoch(r[3]) if s.saw_appear(r) else None,
-                     base[0] if base else None, round((1 - r[5] / base[0]) * 100, 1) if base else None,
-                     f"{AUCTION_PAGE}?freetext={r[0]}"])
+                     base[0] if base else None, under_baseline_pct(r[5], base), f"{AUCTION_PAGE}?freetext={r[0]}"])
     return header, rows
 
 
@@ -1232,14 +1259,14 @@ VIEWS = {
     "/views/flow-daily.csv": View(view_flow_daily),
     "/views/limits-daily.csv": View(view_limits_daily),
     "/views/lifetimes.csv": View(view_lifetimes, False, FILTERS),
-    "/views/live.csv": View(view_live, True, FILTERS),
+    "/views/live.csv": View(view_live, True, FILTERS | {"order"}),
     "/views/kinds.csv": View(view_kinds, False, FILTERS),
     "/views/datacenters.csv": View(view_datacenters),
     "/views/filters.csv": View(view_filters),
     "/views/overview.csv": View(view_overview, False, FILTERS),
     "/views/market-daily.csv": View(view_market_daily, False, FILTERS),
     "/views/breakdown.csv": View(view_breakdown, False, FILTERS | {"by"}),
-    "/views/offers.csv": View(view_offers, False, FILTERS | {"days", "state"}),
+    "/views/offers.csv": View(view_offers, False, FILTERS | {"days", "state", "order"}),
 }
 
 # The bodies kept for a version of the feed: the least recently asked go first, past either bound.
@@ -1869,6 +1896,58 @@ def _refusal(views, target):
     return None
 
 
+def self_test_orders(tmp, rules):
+    """`order` on `live` and `offers`: each order, the tie on the id, each view's own order, what is kept, and
+    what is refused."""
+    global OFFERS_LIMIT
+    now, day = 1_800_000_000, 86400
+    record = Record(os.path.join(tmp, "orders.db"), rules["history"])
+    xeon, ryzen = "Intel Xeon", "amd Ryzen"           # "Intel" sorts before "amd" unless the case is ignored
+    usual = ([_offer(200 + n, 64, [512], 100, xeon) for n in range(10)] + [_offer(220 + n, 64, [512], 100, ryzen) for n in range(10)]
+             + [_offer(240 + n, 128, [512], 50, xeon) for n in range(10)])
+    record.observe(usual, now - 10 * day)             # the usual prices: Xeon 64 GB 100, Ryzen 64 GB 100, Xeon 128 GB 50
+    record.observe([_offer(11, 64, [512], 60, xeon), _offer(12, 64, [512], 60, xeon), _offer(13, 128, [512], 50, ryzen),
+                    _offer(14, 64, [512], 80, ryzen), _offer(15, 32, [512], 40, xeon), _offer(16, 64, [512], 55, ryzen),
+                    _offer(17, 128, [512], 30, xeon)], now)
+    record.save_state({"mailed": {}, "failing_since": 0, "alerted": False, "up": True, "last_modified": "Fri, 15 Jan 2027 08:00:00 GMT"})
+    views = Views(os.path.join(tmp, "orders.db"), rules, clock=lambda: now + 60)
+    ids = lambda target: [r[0] for r in csv.reader(io.StringIO(views.get(*target.partition("?")[::2])[0].decode()))][1:]
+
+    # 16 is 45 % under; 17, 11 and 12 are 40 % under, the cheapest first, then by id; 14 is 20 % under; 15 and 13 have no usual price.
+    assert ids("/views/live.csv") == ["16", "17", "11", "12", "14", "15", "13"] == ids("/views/live.csv?order=")
+    for view in ("/views/live.csv", "/views/offers.csv"):
+        assert ids(view + "?order=server") == ["16", "14", "13", "15", "11", "12", "17"], view
+        assert ids(view + "?order=ram") == ["15", "16", "11", "12", "14", "17", "13"], view
+        assert ids(view + "?order=price") == ["17", "15", "13", "16", "11", "12", "14"], view
+        assert ids(view + "?order=price&ram_gb=64") == ["16", "11", "12", "14"], view
+        assert ids(view + "?order=server") == ids(view + "?order=server"), view
+    assert ids("/views/offers.csv") == ["17", "16", "15", "14", "13", "12", "11"] == ids("/views/offers.csv?order=")     # the newest, then by id
+    OFFERS_LIMIT, limit = 3, OFFERS_LIMIT
+    try:
+        views.bodies.clear()
+        assert ids("/views/offers.csv?order=price") == ["17", "15", "16"]                    # the newest three, cheapest first
+    finally:
+        OFFERS_LIMIT = limit
+
+    views.bodies.clear()
+    views.kept_bytes = 0
+    ids("/views/offers.csv")
+    ids("/views/offers.csv?order=ram&days=7")
+    ids("/views/offers.csv?days=7&order=ram")
+    assert list(views.bodies) == [("/views/offers.csv", (("days", 7),)), ("/views/offers.csv", (("days", 7), ("order", "ram")))], list(views.bodies)
+    assert views.computed == 1
+
+    for target, message in [("/views/live.csv?order=cpu", "order: one of server, ram, price; got 'cpu'"),
+                            ("/views/offers.csv?order=Price", "order: one of server, ram, price; got 'Price'"),
+                            ("/views/live.csv?order=price&order=ram", "order: given twice")]:
+        assert _refusal(views, target) == message, (target, _refusal(views, target))
+    for view in VIEWS:
+        if view not in ("/views/live.csv", "/views/offers.csv"):
+            query = ("by=cpu&" if "breakdown" in view else "") + "order=price"
+            assert _refusal(views, f"{view}?{query}") == "order: not a parameter of this view", view
+    record.db.close()
+
+
 def self_test_start(tmp):
     """The pod's environment: the Service's own link variables, which are named like a setting (gitops#753)."""
     import importlib.util
@@ -2206,6 +2285,7 @@ def self_test():
         self_test_views(tmp, history, rules["limits"])
         self_test_serving(tmp, rules)
         self_test_market(tmp, rules)
+        self_test_orders(tmp, rules)
         self_test_start(tmp)
 
         # A record written before the fix: its seed rows the pod saw are put right at the next start, once.
