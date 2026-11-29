@@ -117,7 +117,7 @@ last-applied annotation caps one near 256 KiB.
 | Argo CD, Traefik, Vault, Longhorn, CrowdSec, Kubernetes / Events | `argocd`, `traefik`, `vault`, `longhorn`, `crowdsec`, `kubernetes-events` | The platform, each trimmed to what this estate uses; the `Platform` menu lists them by the tag `platform` |
 | Right-sizing | `rightsizing` | What every workload asks for against what it used over the range (7 days by default): idle reservation, the pools, asked against used per workload, the memory reservation by namespace, and the containers closest to trouble with the change to make. In `Platform`, and linked from Estate's Pool capacity |
 | Cloudflare | `cloudflare` | The edge, every zone, over the range (24 hours by default): requests, edge 5xx, cache hits, threats blocked and connectors up; requests by zone and by status class; countries; WAF events by rule and action; each connector's connections, requests and errors. In `Platform`, and linked from Estate's Edge ([Cloudflare](#the-boards-1)) |
-| Hetzner auction | `hetzner-auction` | Hetzner's server auction as the auction watcher records it, over the range (90 days by default): the offers now against the operator's limits, prices since August, bargains and how long offers last, the market, and the live offers worth a look. In `Hetzner`, apart from every other board ([Hetzner auction](#hetzner-auction)) |
+| Hetzner auction | `hetzner-auction` | Hetzner's server auction as a market, as the auction watcher records it, over the range (90 days by default) and for the selection the filters make: prices, activity, how the market splits, how long offers last, the live and recent offers and the kinds. In `Hetzner`, apart from every other board ([Hetzner auction](#hetzner-auction)) |
 
 #### Right-sizing
 
@@ -383,8 +383,7 @@ for it. A query names a view by its path, `/views/<name>.csv`, read as CSV by
 the backend parser, its columns typed in the query so an empty field is no
 value rather than a zero. The views, what a row is and their columns, are
 described in [`platform/auction-watch/README.md`, The views][auction-views].
-A price is the feed's monthly price in EUR, without VAT, as the limits compare
-it.
+A price is the feed's monthly price in EUR, without VAT.
 
 ### The board
 
@@ -395,24 +394,66 @@ board links to it, the `Platform` menu included (it has no `platform` tag). It
 follows Design for its look; Navigation and Annotations do not apply.
 
 Each view is asked once, in the strip of cards, as a query whose `refId` is
-the view's name with underscores (`groups_daily` for `groups-daily`); every
-other block reads those frames through `-- Dashboard --` and finds a view by
-that name, and the tables pick theirs with a `filterByRefId` transformation. A
-view that fails or comes back empty leaves its block saying so. A day is a UTC
-day, and the board's time zone is UTC.
+the view's name with underscores (`market_daily` for `market-daily`, and
+`breakdown_<by>` for each of `breakdown`'s four); every other block reads
+those frames through `-- Dashboard --` and finds a view by that name, and the
+tables pick theirs with a `filterByRefId` transformation. A view that fails or
+comes back empty leaves its block saying so. A day is a UTC day, and the
+board's time zone is UTC. Nothing on it reads the watcher's rules: the board
+shows the market, not the operator's limits.
+
+#### The filters
+
+Variables at the top, sent to every view that takes them as the query
+parameters of [`platform/auction-watch/README.md`, Filters][auction-filters]:
+
+| Variable | Sent as | Values |
+|---|---|---|
+| RAM | `ram_gb` | several, from the view `filters` (`64 GB`) |
+| NVMe | `nvme` | Any, With, Without |
+| Datacenter | `datacenter` | several, from the view `filters` |
+| CPU | `cpu` | text, part of the CPU's name |
+| Max price (EUR) | `max_price_eur` | a number |
+| GPU, ECC | `gpu`, `ecc` | Any, Yes, No |
+| State | `state` | Any, Live, Gone: the recent offers' table alone |
+| Days | `days` | 1, 3, 7, 14, 30 (7): the recent offers' table alone |
+
+The views take an empty value as no filter, so "All" and "Any" send one: a
+several-value variable's All is `*`, which Infinity's
+`$__combineValues(,,__comma,${ram:csv})` turns into an empty string, and a
+single choice's Any is the custom value `*` passed the same way. A text box
+goes as typed.
+
+A value a view refuses is a `400`, and Infinity drops the body that named it.
+The strip then gives its whole width to the refusal, worded as the view words
+it (`cpu: 1 to 40 letters, digits, spaces, . + -; got '…'`), from the
+variables' own values, and every other block says a filter was refused rather
+than showing nothing.
+
+#### The blocks
 
 | Block | What, and from which view |
 |---|---|
-| The strip | Offers live now (`summary`); for each limit of `rules.json`, the cheapest live offer of its shape against the limit, green with `▼ under the limit` when under, and how many live offers have that shape (`limits`); how many offers met each limit in the last 7 days (`limits`); today's median for 64 GB with NVMe (`groups-daily`); the feed's age, fresh under 2 minutes, late under 15, stale past that (`summary`) |
-| Prices | For 64 GB and for 128 GB, each day's median and lowest price of the offers that went, with and without NVMe, and the limit for that size as a line (`groups-daily`, `limits`) |
-| Bargains | For each limit, how many offers went at a price that met it each day, and the lowest price of that shape against it (`limits-daily`); how long offers last, by price band and by limit: half gone within, three quarters within, and how many went in under two minutes (`lifetimes`) |
-| The market | Offers that appeared and went each day, and how many were live at its end (`flow-daily`); the datacenters (`datacenters`) |
-| Live now | The live offers, the ones furthest under their kind's usual price first, each opening the offer at Hetzner in a new tab (`live`); the kinds with the most offers (`kinds`) |
+| The strip | Live now and of how many kinds; the cheapest live, its CPU and RAM from `live`; the median live, and what offers went for in the last 7 days; how many appeared and went in the last 24 hours, and the first day the selection covers; how fast half of them go (`overview`); the feed's age, ok under 2 minutes, warning under 15, critical past that (`summary`) |
+| Prices | Each day's median price of the offers that went, the 25th to 75th percentile band and the lowest (`market-daily`); the live offers by price band (`live`) |
+| Activity | Offers that appeared and went each day, and how many were live at its end (`market-daily`) |
+| How the market splits | By RAM, CPU (the ten with the most offers), datacenter and storage: the live offers and their median price, and those that went in the last 30 days and theirs (`breakdown`) |
+| How fast offers go | Half and three quarters gone within, by price band and by how far under the kind's usual price (`lifetimes`) |
+| Live offers | The live offers, the ones furthest under their kind's usual price first, each opening the offer at Hetzner in a new tab (`live`) |
+| Recent offers | The offers of the last `days` days, the newest first, live or gone, with the price each first showed when it changed (`offers`) |
+| Kinds | The kinds with the most offers, read as servers: their usual price, how many offers, how many live and the cheapest of those (`kinds`) |
 
-Lifetimes and datacenters come only from the offers the pod itself saw, since
-2026-11-22: the older rows, the seed's, were sampled every five minutes. A
-day's `appeared` before that date comes from those samples. Each panel's
-description says so where it applies.
+Each block says what its numbers leave out, in its description and, where it
+matters, under the chart. Lifetimes count only the offers the pod itself saw
+appear, since 2026-11-22: the older rows, the seed's, were sampled every five
+minutes. The datacenter is known only for those offers too, so a selection by
+datacenter starts on the first day it covers (`covers_from`), marked on the
+prices. Today is drawn as today so far.
+
+The charts are Business Charts, which reruns a panel's code only when its data
+changes and only resizes the canvas when the panel does. Every block here lays
+itself out in pixels, so each one watches its own size (a `ResizeObserver` on
+the chart's element) and draws itself again at the new width.
 
 ## Control plane
 
@@ -452,3 +493,4 @@ in files. Grafana keeps nothing.
 
 [vault-write]: https://github.com/0xc0-labs/vault/blob/main/README.md#writing-or-rotating-a-secret
 [auction-views]: ../auction-watch/README.md#the-views
+[auction-filters]: ../auction-watch/README.md#filters
