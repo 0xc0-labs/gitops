@@ -481,10 +481,56 @@ as the view words it, for the two filters a person types.
 | Prices | Each day's median price of the offers that went, the 25th to 75th percentile band and the lowest (`market-daily`); the live offers by price band (`live`) |
 | Activity | Offers that appeared and went each day, and how many were live at its end (`market-daily`) |
 | How the market splits | By RAM, CPU (the ten with the most offers in the record, drawn the most gone in the last 30 days first), datacenter and storage: the live offers and their median price, and those that went in the last 30 days and theirs (`breakdown`) |
-| How fast offers go | Half and three quarters gone within, by price band and by how far under the kind's usual price (`lifetimes`) |
-| Live offers | The live offers in the order of Tables order, by Default the ones furthest under their kind's usual price first, each opening the offer at Hetzner in a new tab (`live`). Time listed, how long the offer has been in the auction, is in its largest unit, so its columns fit at 1512 px with the menu docked |
-| Recent offers | The offers first seen in the last 7 days, live and gone, in the order of Tables order, by Default the newest first, and how long each was listed (`offers`, `days=7`); State is filtered in its header, Grafana's column filter. Its columns fit at 1512 px with the menu docked: the first price is not shown (empty on almost every row); whether the price is over or under its usual price is a mark beside vs usual, `▲` or `▼`, 32 px rather than the live table's words; first seen is month-day and time; Time listed is in its largest unit; Offer, Price, vs usual and Datacenter are as narrow as their headers and values; and the CPU column narrows first, to 100 px |
+| How fast offers go | Half and three quarters gone within, by price band and by how far under the kind's usual price (`lifetimes`); an offer whose kind has none counts under "kind too rare to compare", whatever the tables compare it with |
+| Live offers | The live offers in the order of Tables order, by Default the ones furthest under their usual price first, each opening the offer at Hetzner in a new tab (`live`) |
+| Recent offers | The offers first seen in the last 7 days, live and gone, in the order of Tables order, by Default the newest first, and how long each was listed (`offers`, `days=7`); State is filtered in its header, Grafana's column filter |
 | Kinds | The kinds with the most offers, read as servers: their usual price, how many offers, how many live and the cheapest of those (`kinds`) |
+
+#### The two offers tables
+
+They read alike: the same columns, in the same order, with the same names,
+units, colours and mark, and differ only where the table does.
+
+| Column | Live offers | Recent offers |
+|---|---|---|
+| State | no | first, filtered in its header |
+| Offer, CPU, RAM, NVMe, SATA, HDD, Datacenter, Price | yes | yes |
+| Usual | yes | no: no room with the menu docked |
+| vs usual, then the mark `▲▼` | yes | yes |
+| First seen | no | yes, month-day and time |
+| Time listed | yes, in its largest unit | yes, in its largest unit |
+
+**Usual** is the view's `baseline_eur`: what servers with the same CPU, RAM and
+drives went for, the median of the last 90 days, or, when too few of those
+went, what servers with the same CPU and RAM went for, whatever their drives
+(the group's, [`platform/auction-watch/README.md`][auction-views]). **vs
+usual** is the price against it, computed in the board from `price_eur` and
+`baseline_eur`; both stay numbers, so a click on their header sorts them.
+
+**The mark** says the comparison and what it is against: `▼▼` 20 % or more
+under (the watcher's threshold for a bargain), `▼` under, `=` the same, `▲`
+over, under in green; with `≈` before it when the usual price is the group's
+(`≈▼▼`, `≈▼`, `≈=`, `≈▲`); empty when there is none. A value mapping reads its
+own column alone, so the mark is one number that holds both: vs usual plus
+1,000,000 when the price is the group's, from the view's `baseline_is_group`
+(`1` or `0`), and its mappings are ranges around 0 and around 1,000,000. It is
+a `reduceRow` sum over the two rather than a binary step: a binary step adds
+no field when one of its fields is missing, and a sum skips it, so a view that
+does not send `baseline_is_group` (a watcher not yet synced) gives the mark
+without `≈`. The view's `baseline_basis` says the same in words, for a person.
+
+**Widths**, measured in Grafana 13.3.2 in a 1512 px window: a full-width table
+is 1382 px with the menu closed and 1062 px with it docked. A cell is 14 px
+Inter with 6 px of padding each side and a 1 px border; a header is 500
+weight, and a sorted header shows an 18 px arrow after its name. CPU is the
+one column with no width, at least 160 px (`Intel Xeon Gold 5412U` whole),
+and every other column fits its widest usual value and its header: `● live`
+and State's funnel, `2794012`, `128 GB`, `3.84 TB`, `FSN1-DC17`, `1006 EUR`,
+`−50.7 %`, `≈▼▼`, `11-29 21:00`, `18.9 mins`. Live offers fits every header
+with its sort arrow too (1014 px with CPU's 160). Recent offers has 901 px
+beside CPU, so only vs usual, First seen and Time listed keep room for the
+arrow; the other headers are cut by it while that column is sorted. No column
+is under 50 px, Grafana's least.
 
 Each block says what its numbers leave out, in its description and, where it
 matters, under the chart. Lifetimes count only the offers the pod itself saw

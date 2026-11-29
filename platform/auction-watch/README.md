@@ -90,6 +90,15 @@ in the window before now. An offer of a watched RAM is mailed when its price is
 at or under the baseline less `under_pct`. A kind with fewer than `min_offers`
 offers has no baseline, and only the limits apply to it.
 
+An offer's **group** is its kind without the drives: its CPU, its RAM and
+whether it has a GPU. A group's baseline is computed as a kind's, over the
+offers of all its kinds, with the same `window_days` and `min_offers`. The mail
+never uses it: it is only what `live.csv` and `offers.csv` compare an offer
+with when its kind has no baseline (The views), marked as such. A kind's
+baseline is a median 6 % away from its group's, 18 % at the 75th percentile and
+42 % at the 90th: a server with many or large drives reads dearer against its
+group than it is, one with few or small ones cheaper.
+
 Why exact kinds: by CPU and RAM alone the rule would mail 50 to 100 offers a
 week, and by kind a price is typically within 8% of its kind's median. On the
 seed, the rule finds about 12 offers a week in the last four weeks (49 offers in 28
@@ -328,14 +337,14 @@ already in the feed, so `appeared` is too high there.
 | `/views/flow-daily.csv` | a day | `day`, `appeared`, `gone`, `live_at_end_of_day` |
 | `/views/limits-daily.csv` | a day and a limit | `day`, `limit`, `offers` (that went meeting it), `lowest_eur`, plus `shape_offers` and `lowest_of_shape_eur`: the same for every offer of its shape that went, whatever its price |
 | `/views/lifetimes.csv` | a row of `--lifetimes`; takes filters: the groups by price band and by how far under the baseline are then of the selection's offers, and the groups by limit are left out (they are of the whole market) | `group`, `offers` (that went), `half_within_seconds`, `three_quarters_within_seconds`, `slowest_seconds`, `under_two_minutes`, `live`, plus `section`: which of its three tables the row is from |
-| `/views/live.csv` | an offer in the feed now, the furthest under its baseline first, the offers of a kind with none last, the cheapest first among equals; takes filters and `order` (Order, below) | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb` (the total of that type's drives), `gpu`, `ecc`, `datacenter`, `price_eur`, `first_seen`, `age_seconds`, `baseline_eur` (its kind's, empty when it has none), `under_baseline_pct` (negative when over it), `limit` (the limits it meets, joined with `; `, or empty), `url` (`https://www.hetzner.com/sb/?freetext=<id>`), plus `kind` |
+| `/views/live.csv` | an offer in the feed now, the furthest under its baseline first, whichever its basis, the offers with none last, the cheapest first among equals; takes filters and `order` (Order, below) | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb` (the total of that type's drives), `gpu`, `ecc`, `datacenter`, `price_eur`, `first_seen`, `age_seconds`, `baseline_eur` (its kind's; its group's when its kind has none; empty when neither has one), `under_baseline_pct` (negative when over it), `baseline_basis` (`kind`, `group`, or empty), `limit` (the limits it meets, joined with `; `, or empty), `url` (`https://www.hetzner.com/sb/?freetext=<id>`), plus `kind` and `baseline_is_group` (`baseline_basis` as a number, `0` or `1`, empty with it: what the board adds to a number for its mark) |
 | `/views/kinds.csv` | a kind with a baseline, as `--kinds`; takes filters: then the kinds of the selection's offers, `live` and `cheapest_live_eur` counting its live offers, and the baseline stays the kind's own | `kind`, `cpu`, `ram_gb`, `baseline_eur`, `offers_in_window`, `live`, `cheapest_live_eur` |
 | `/views/datacenters.csv` | a datacenter prefix, from the offers whose body the record kept (not the seed's) | `datacenter`, `live`, `median_live_eur`, `gone_last_30_days`, `median_gone_last_30_days_eur` |
 | `/views/filters.csv` | what a board can offer to choose from: a value of `ram_gb` or of `datacenter` (its three letters), the values with the most offers first within each filter | `filter`, `value`, `offers` (in the record), `live`; takes no filter, so a variable's options do not shrink with the selection |
 | `/views/overview.csv` | the selection, one row; the header alone when it holds no offer | `covers_from` (the first day it has offers), `kinds`, `live`, `cheapest_live_eur`, `median_live_eur`, `appeared_last_24h`, `gone_last_24h`, `median_gone_last_7_days_eur`, `lowest_gone_last_7_days_eur` (of the price they went for), `half_gone_within_seconds` and `gone_under_two_minutes_pct` (of the offers this pod saw appear in the last 7 days that have gone, counted as `--lifetimes` counts them: not the seed's, not those of the pod's first read) |
 | `/views/market-daily.csv` | a day, from the selection's first to the record's last | `day`, `appeared`, `gone`, `live_at_end_of_day`, and `median_eur`, `lowest_eur`, `p25_eur`, `p75_eur` of the price the offers that went that day went for (nearest rank; empty on a day none went) |
 | `/views/breakdown.csv?by=` | a value of the dimension, the values with the most offers first, at most 50 | `value`, `live`, `cheapest_live_eur`, `median_live_eur`, `gone_last_30_days`, `median_gone_last_30_days_eur`. `by` is required: `ram_gb`, `cpu`, `datacenter` (the three letters; only offers with a body) or `storage` (the drive types the kind has, joined with `+` in the order `nvme`, `sata`, `hdd`: `nvme`, `nvme+hdd`, or `none`) |
-| `/views/offers.csv` | an offer seen in the last `days` (1 to 30, 7 when absent), live or gone, the newest first (by `first_seen`), at most 2,000; also takes `state=live` or `state=gone`, and `order` (Order, below) | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb`, `gpu`, `ecc`, `datacenter`, `first_price_eur`, `price_eur` (the live price, or the price it went for), `first_seen`, `last_seen`, `state`, `lifetime_seconds` (first to last sighting for one that went, its age at the feed's last read for a live one; empty for an offer the pod did not see appear), `baseline_eur`, `under_baseline_pct` (positive when cheaper than the baseline), `url` |
+| `/views/offers.csv` | an offer seen in the last `days` (1 to 30, 7 when absent), live or gone, the newest first (by `first_seen`), at most 2,000; also takes `state=live` or `state=gone`, and `order` (Order, below) | `id`, `cpu`, `ram_gb`, `nvme_gb`, `sata_gb`, `hdd_gb`, `gpu`, `ecc`, `datacenter`, `first_price_eur`, `price_eur` (the live price, or the price it went for), `first_seen`, `last_seen`, `state`, `lifetime_seconds` (first to last sighting for one that went, its age at the feed's last read for a live one; empty for an offer the pod did not see appear), `baseline_eur`, `under_baseline_pct` (positive when cheaper than the baseline) and `baseline_basis`, as in `live`, `url`, plus `baseline_is_group`, as in `live` |
 | `/healthz` | `200` when the record can be read, else `503` | |
 
 `live_at_end_of_day` is the offers that had appeared by the end of that day and
@@ -380,7 +389,7 @@ or empty, each keeps its own order.
 
 | `order` | The rows come |
 |---|---|
-| absent | `live`: the furthest under its baseline first (`under_baseline_pct`, the largest first), the offers of a kind with no baseline last, the cheapest first among equals. `offers`: the newest first, by `first_seen` |
+| absent | `live`: the furthest under its baseline first (`under_baseline_pct`, the largest first, its kind's or its group's), the offers with neither last, the cheapest first among equals. `offers`: the newest first, by `first_seen` |
 | `server` | by CPU, whatever the case, then RAM, then price, the cheapest first: the same server together, the cheapest of each first |
 | `ram` | by RAM, then price, then CPU |
 | `price` | the cheapest first, then CPU, then RAM |
