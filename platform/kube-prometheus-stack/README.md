@@ -432,6 +432,25 @@ up there that left most of the board as it was read as one that did nothing
 (gitops#766). Recent offers asks for a fixed 7 days, live and gone, and
 its State column is filtered in the table's own header.
 
+One more variable comes last, `Tables order`, and its label says what it
+reaches: the two offers tables alone, which is why it is up there and not on
+one of them. A single choice, sent as `order` to `live` and `offers` and to
+no other view ([`platform/auction-watch/README.md`, Order][auction-order]):
+Default (sends nothing), Same server together (`server`), RAM, then price
+(`ram`), Cheapest first (`price`). Grafana's table cannot order by several
+fields (Grafana 13.3.2: a click on a header sorts by that column alone, and a
+second header replaces the first rather than adding to it), so the view
+orders the rows and the tables show them as they come, with no sort of their
+own. A click on a header still sorts by that column, over whatever is chosen.
+
+It goes in the URL, `/views/live.csv?$__combineValues(order=,,__comma,${order})`,
+not among the parameters: Infinity sends a parameter whose value is empty as
+`order=`, and a view refuses a parameter it does not take even empty, so
+Default, the custom value `*`, has to send no `order` at all. Infinity applies
+its macros to the URL too, and drops the bare `?` when it adds the
+parameters. So Default is never refused, not even by a watcher that does not
+know `order` yet.
+
 The views take an empty value as no filter, so "All" and "Any" send one: a
 several-value variable's All is `*`, which Infinity's
 `$__combineValues(,,__comma,${ram:csv})` turns into an empty string, and a
@@ -448,22 +467,23 @@ what it accepts (`cpu: 1 to 40 letters, digits, spaces, . + -; got '…'`). The
 data source lets it through (The data source, above), so the strip gives its
 whole width to that line, and every other chart says the same line in place of
 its data. Every message a chart draws wraps at its panel's own width, never
-past it; the two tables say a filter was refused and that the strip says
-which. Where a frame reached a block without its meta, the line is rebuilt
-from the variables' own values, worded as the view words it, for the two
-filters a person types.
+past it; the two tables say the views refused a choice and that the strip
+says which. A refused `order` is named as the tables order, not a filter,
+and the strip's hint is to set it to Default. Where a frame reached a block
+without its meta, the line is rebuilt from the variables' own values, worded
+as the view words it, for the two filters a person types.
 
 #### The blocks
 
 | Block | What, and from which view |
 |---|---|
-| The strip | Live now and of how many kinds; the cheapest live, its CPU and RAM from `live`; the median live, and what offers went for in the last 7 days; how many appeared and went in the last 24 hours (`overview`), each against the last 7 UTC days (`market-daily`); how fast half of them go (`overview`); the feed's age, ok under 2 minutes, warning under 15, critical past that (`summary`). A card's small line is about its own number, and has a shorter wording that the card takes when it is narrow, as with Grafana's menu docked |
+| The strip | Live now and of how many kinds; the cheapest live, its CPU and RAM from `live` (the lowest price among its rows, whatever their order); the median live, and what offers went for in the last 7 days; how many appeared and went in the last 24 hours (`overview`), each against the last 7 UTC days (`market-daily`); how fast half of them go (`overview`); the feed's age, ok under 2 minutes, warning under 15, critical past that (`summary`). A card's small line is about its own number, and has a shorter wording that the card takes when it is narrow, as with Grafana's menu docked |
 | Prices | Each day's median price of the offers that went, the 25th to 75th percentile band and the lowest (`market-daily`); the live offers by price band (`live`) |
 | Activity | Offers that appeared and went each day, and how many were live at its end (`market-daily`) |
 | How the market splits | By RAM, CPU (the ten with the most offers in the record, drawn the most gone in the last 30 days first), datacenter and storage: the live offers and their median price, and those that went in the last 30 days and theirs (`breakdown`) |
 | How fast offers go | Half and three quarters gone within, by price band and by how far under the kind's usual price (`lifetimes`) |
-| Live offers | The live offers, the ones furthest under their kind's usual price first, each opening the offer at Hetzner in a new tab (`live`). Its age is in its largest unit, so its columns fit at 1512 px with the menu docked |
-| Recent offers | The offers first seen in the last 7 days, the newest first, live and gone, and how long each lasted (`offers`, `days=7`); State is filtered in its header, Grafana's column filter. Its columns fit at 1512 px with the menu docked: the first price is not shown (empty on almost every row), nor whether the price is under or over its usual price in words (vs usual says it by number and colour), first seen is month-day and time, lasted is in its largest unit, and the CPU column narrows first |
+| Live offers | The live offers in the order of Tables order, by Default the ones furthest under their kind's usual price first, each opening the offer at Hetzner in a new tab (`live`). Time listed, how long the offer has been in the auction, is in its largest unit, so its columns fit at 1512 px with the menu docked |
+| Recent offers | The offers first seen in the last 7 days, live and gone, in the order of Tables order, by Default the newest first, and how long each was listed (`offers`, `days=7`); State is filtered in its header, Grafana's column filter. Its columns fit at 1512 px with the menu docked: the first price is not shown (empty on almost every row); whether the price is over or under its usual price is a mark beside vs usual, `▲` or `▼`, 32 px rather than the live table's words; first seen is month-day and time; Time listed is in its largest unit; Offer, Price, vs usual and Datacenter are as narrow as their headers and values; and the CPU column narrows first, to 100 px |
 | Kinds | The kinds with the most offers, read as servers: their usual price, how many offers, how many live and the cheapest of those (`kinds`) |
 
 Each block says what its numbers leave out, in its description and, where it
@@ -517,3 +537,4 @@ in files. Grafana keeps nothing.
 [vault-write]: https://github.com/0xc0-labs/vault/blob/main/README.md#writing-or-rotating-a-secret
 [auction-views]: ../auction-watch/README.md#the-views
 [auction-filters]: ../auction-watch/README.md#filters
+[auction-order]: ../auction-watch/README.md#order
