@@ -203,6 +203,11 @@ grafana:
       jsonData:
         allowedHosts:
           - http://auction-watch.auction-watch.svc.cluster.local:8080
+        # A view refuses a filter with a 400 whose body names it. As an error,
+        # Infinity drops that body and Business Charts draws no block at all;
+        # as a frame, its status and body reach the board's code (README,
+        # Hetzner auction, The filters).
+        ignoreStatusCodeCheck: true
   grafana.ini:
     server:
       domain: grafana.int.0xc0.cc
