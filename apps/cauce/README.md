@@ -15,13 +15,14 @@ writes nothing at run time (a 64Mi `emptyDir` at `/tmp`).
 ## One replica
 
 The API keeps live state in memory, so a second replica would be a second
-state. During a rollout two pods overlap for a moment, and what was in flight
-in the old one is lost when it stops: accepted for a proof of concept. The
-Deployment surges by one and never goes below one ready pod
-(`maxSurge: 1`, `maxUnavailable: 0`), so the running version keeps serving
-when a new one never becomes ready. The PodDisruptionBudget is
-`maxUnavailable: 1`: a `minAvailable` of 1 on one pod would block every node
-drain.
+state, and two pods must never overlap: the new one closes in the database
+what the old one is still running. The Deployment is `strategy: Recreate`: a
+rollout stops the old pod first, and the service answers 503 for the seconds
+until the new one is ready. What was in flight in memory is lost, accepted for
+a proof of concept. A version that never becomes ready leaves no pod serving
+until its promotion is reverted. Do not merge a promotion while a demo is
+being shown. The PodDisruptionBudget is `maxUnavailable: 1`: a `minAvailable`
+of 1 on one pod would block every node drain.
 
 ## Before the first sync: the secrets
 

@@ -12,8 +12,9 @@ spec:
       targetPort: http
 ---
 # One replica by design: the API keeps live state in memory, so a second one
-# would be a second state (../README.md). The surge keeps the running version
-# serving when a new one never becomes ready.
+# would be a second state (../README.md). Recreate stops the old pod before the
+# new one starts, so two never write the same rows. The cost: a few seconds of
+# 503 per rollout, and no pod serving when a new version never becomes ready.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,10 +26,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: cauce
