@@ -33,9 +33,9 @@ secret); nothing here holds a value:
 | `cauce/database` | `password` | `cauce-database` (`vault-secrets.yaml`), into `PGPASSWORD` of the Deployment and the migration. Generated, hex. The role `cauce` on the shared PostgreSQL: `platform/postgres` sets it; the Deployment restarts when it changes |
 | `shared/ghcr-pull` | `username`, `password` | `ghcr-pull`, the image pull (`ghcr-pull-vault`); every private image's namespace reads it |
 
-The two are in wave -2, with the `vault-secrets` ServiceAccount and VaultAuth
+The two are in wave 0, with the `vault-secrets` ServiceAccount and VaultAuth
 (role `apps`, which admits the namespace by its label `vault.0xc0.cc/apps`),
-since the migration hook needs them.
+since the migration hook (wave 1) needs them.
 
 If the first pull is refused (`ImagePullBackOff`, denied), the cluster's pull
 credential has no access yet to the private package `cauce`: the operator
@@ -64,9 +64,14 @@ job publishes. Every signal carries the version and the environment, from the
 `release` ConfigMap: `OTEL_RESOURCE_ATTRIBUTES`.
 
 The migrations run before each new version: `migrate.yaml` is a sync hook in
-wave -1 (`args: ["migrate"]`, the same image), after the secrets and the
-database policy (wave -2) and before the Deployment (wave 0). The hook is
-deleted before each creation, so every sync runs it again. A failing
+wave 1 (`args: ["migrate"]`, the same image), after the namespace, the secrets
+and the policies (wave 0) and before the Deployment (wave 2). Not Matchmark's
+-2 and -1: its namespace existed when its hook arrived, while here everything
+arrives in one first sync, and a negative wave would apply the secrets into a
+namespace that is not there yet. The hook is not a `PreSync` for the same
+reason. It is deleted before each creation, so every sync runs it again, with
+a 300 second deadline so that, on a first sync, its pod can wait for Vault
+Secrets Operator to write the pull secret and the password. A failing
 migration fails the sync there, and the running pod keeps serving.
 
 To roll back, revert the release's PR: the previous pin comes back, and with

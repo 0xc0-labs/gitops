@@ -57,14 +57,12 @@ spec:
 ---
 # The shared PostgreSQL: the application's pods and the migration's, nothing
 # else here. `platform/postgres/network-policy.yaml` admits the same two. Wave
-# -2: the migration hook (wave -1) needs it.
+# 0 like `dns`: the migration hook (wave 1) needs both.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: to-postgres
   namespace: cauce
-  annotations:
-    argocd.argoproj.io/sync-wave: "-2"
 spec:
   podSelector:
     matchExpressions:

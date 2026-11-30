@@ -19,6 +19,9 @@ kind: Deployment
 metadata:
   name: cauce
   namespace: cauce
+  annotations:
+    # After the migration hook (wave 1).
+    argocd.argoproj.io/sync-wave: "2"
 spec:
   replicas: 1
   strategy:

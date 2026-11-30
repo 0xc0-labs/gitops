@@ -1,8 +1,11 @@
-# The migrations (../README.md, Upgrades): a sync hook in wave -1, so it runs
-# after the secrets and the policy it needs (wave -2) and before the
-# Deployment's new pods (wave 0). A failing migration fails the sync there, and
-# the old pod keeps serving. The hook is deleted before each creation, so every
-# sync runs it again.
+# The migrations (../README.md, Upgrades): a sync hook in wave 1, after the
+# namespace, the secrets and the policies (wave 0) and before the Deployment
+# (wave 2). Not Matchmark's -2 and -1: here everything arrives in one first
+# sync, and a negative wave would run before the namespace exists. A failing
+# migration fails the sync there, and the old pod keeps serving. The hook is
+# deleted before each creation, so every sync runs it again. The deadline
+# leaves room on a first sync for Vault Secrets Operator to write the pull
+# secret and the password, a few seconds after wave 0.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -11,10 +14,10 @@ metadata:
   annotations:
     argocd.argoproj.io/hook: Sync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
-    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   backoffLimit: 1
-  activeDeadlineSeconds: 180
+  activeDeadlineSeconds: 300
   template:
     metadata:
       labels:
