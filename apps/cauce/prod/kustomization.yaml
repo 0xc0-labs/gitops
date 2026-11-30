@@ -15,10 +15,10 @@ resources:
 # The pin (../README.md, Upgrades).
 images:
   - name: ghcr.io/0xc0-labs/cauce
-    newTag: v0.5.0
-    digest: sha256:239e290d68fcd0e5aa45c919caf684ae9fb97accabc31a15efd46bb5e74dfa5d
+    newTag: v0.6.0
+    digest: sha256:5a07049f5bb5c832c66c363177b73868843ad957cc5898364c401a2008161d4f
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=v0.5.0
+      - APP_VERSION=v0.6.0
       - APP_ENVIRONMENT=prod
