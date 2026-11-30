@@ -70,6 +70,13 @@ spec:
             # The shared PostgreSQL serves no TLS.
             - name: PGSSLMODE
               value: disable
+            # Traefik appends the load balancer's address to X-Forwarded-For,
+            # the same for every visitor; Cloudflare writes the visitor's own
+            # here at its edge, over whatever the visitor sent, and the pod
+            # takes traffic from Traefik alone (http-from-traefik). The
+            # per-address limit on failed logins reads it.
+            - name: CLIENT_ADDRESS_HEADER
+              value: Cf-Connecting-Ip
             # The front reads it to run Faro (../README.md, RUM).
             - name: RUM_ENABLED
               value: "true"
