@@ -105,6 +105,23 @@ spec:
     transformation:
       excludeRaw: true
 ---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: cauce-database
+  namespace: postgres
+spec:
+  vaultAuthRef: vault-secrets
+  type: kv-v2
+  mount: apps
+  path: cauce/database
+  refreshAfter: 1h
+  destination:
+    name: cauce-database-vault
+    create: true
+    transformation:
+      excludeRaw: true
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -193,6 +210,9 @@ spec:
             - name: matchmark-temporal-visibility
               mountPath: /databases/matchmark-temporal-visibility
               readOnly: true
+            - name: cauce
+              mountPath: /databases/cauce
+              readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -229,6 +249,12 @@ spec:
         - name: matchmark-temporal-visibility
           secret:
             secretName: matchmark-temporal-visibility-database-vault
+            items:
+              - key: password
+                path: password
+        - name: cauce
+          secret:
+            secretName: cauce-database-vault
             items:
               - key: password
                 path: password

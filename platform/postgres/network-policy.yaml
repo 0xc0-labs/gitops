@@ -84,6 +84,17 @@ spec:
                   - matching
                   - worker
                   - database
+        # Only the pods that connect.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cauce
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - cauce
+                  - cauce-migrate
       ports:
         - protocol: TCP
           port: 5432
