@@ -42,6 +42,9 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: matchmark
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cauce
       ports:
         - protocol: TCP
           port: 4317

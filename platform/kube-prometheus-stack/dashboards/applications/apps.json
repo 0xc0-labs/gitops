@@ -38,7 +38,7 @@
         "enable": false,
         "hide": false,
         "iconColor": "#34D399",
-        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}))[15m:1m]) * 1000) and (count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}) unless count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark\", image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m)), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
+        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}))[15m:1m]) * 1000) and (count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}) unless count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m)), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
         "step": "60s",
         "titleFormat": "{{namespace}} {{version}}",
         "textFormat": "{{image_spec}}",
@@ -2315,7 +2315,7 @@
         "name": "app",
         "label": "app",
         "type": "custom",
-        "query": "offby1-cc,artistlabco-com,artistlabco-com-staging,mautic-artistlabco-com,plane,matchmark",
+        "query": "offby1-cc,artistlabco-com,artistlabco-com-staging,mautic-artistlabco-com,plane,matchmark,cauce",
         "options": [
           {
             "text": "offby1-cc",
@@ -2345,6 +2345,11 @@
           {
             "text": "matchmark",
             "value": "matchmark",
+            "selected": false
+          },
+          {
+            "text": "cauce",
+            "value": "cauce",
             "selected": false
           }
         ],
@@ -2391,10 +2396,10 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "query_result(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"faro\", \"offby1-cc\", \"ns\", \"offby1-cc\"), \"faro\", \"artistlabco-com|artistlabco-com-cms\", \"ns\", \"artistlabco-com(-staging)?\"), \"faro\", \"none\", \"faro\", \"\"))",
+        "definition": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"faro\", \"offby1-cc\", \"ns\", \"offby1-cc\"), \"faro\", \"artistlabco-com|artistlabco-com-cms\", \"ns\", \"artistlabco-com(-staging)?\"), \"faro\", \"cauce\", \"ns\", \"cauce\"), \"faro\", \"none\", \"faro\", \"\"))",
         "query": {
           "qryType": 5,
-          "query": "query_result(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"faro\", \"offby1-cc\", \"ns\", \"offby1-cc\"), \"faro\", \"artistlabco-com|artistlabco-com-cms\", \"ns\", \"artistlabco-com(-staging)?\"), \"faro\", \"none\", \"faro\", \"\"))",
+          "query": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"faro\", \"offby1-cc\", \"ns\", \"offby1-cc\"), \"faro\", \"artistlabco-com|artistlabco-com-cms\", \"ns\", \"artistlabco-com(-staging)?\"), \"faro\", \"cauce\", \"ns\", \"cauce\"), \"faro\", \"none\", \"faro\", \"\"))",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "regex": "/faro=\"([^\"]+)\"/",
@@ -2416,10 +2421,10 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"tsvc\", \"offby1-cc\", \"ns\", \"offby1-cc\"), \"tsvc\", \"artistlabco-com|artistlabco-com-cms\", \"ns\", \"artistlabco-com(-staging)?\"), \"tsvc\", \"matchmark-api|matchmark-factory-worker\", \"ns\", \"matchmark\"), \"tsvc\", \"none\", \"tsvc\", \"\"))",
+        "definition": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"tsvc\", \"offby1-cc\", \"ns\", \"offby1-cc\"), \"tsvc\", \"artistlabco-com|artistlabco-com-cms\", \"ns\", \"artistlabco-com(-staging)?\"), \"tsvc\", \"matchmark-api|matchmark-factory-worker\", \"ns\", \"matchmark\"), \"tsvc\", \"cauce\", \"ns\", \"cauce\"), \"tsvc\", \"none\", \"tsvc\", \"\"))",
         "query": {
           "qryType": 5,
-          "query": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"tsvc\", \"offby1-cc\", \"ns\", \"offby1-cc\"), \"tsvc\", \"artistlabco-com|artistlabco-com-cms\", \"ns\", \"artistlabco-com(-staging)?\"), \"tsvc\", \"matchmark-api|matchmark-factory-worker\", \"ns\", \"matchmark\"), \"tsvc\", \"none\", \"tsvc\", \"\"))",
+          "query": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"tsvc\", \"offby1-cc\", \"ns\", \"offby1-cc\"), \"tsvc\", \"artistlabco-com|artistlabco-com-cms\", \"ns\", \"artistlabco-com(-staging)?\"), \"tsvc\", \"matchmark-api|matchmark-factory-worker\", \"ns\", \"matchmark\"), \"tsvc\", \"cauce\", \"ns\", \"cauce\"), \"tsvc\", \"none\", \"tsvc\", \"\"))",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "regex": "/tsvc=\"([^\"]+)\"/",
@@ -2441,10 +2446,10 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"about\", \"RUM: site · traces: site\", \"ns\", \"offby1-cc\"), \"about\", \"RUM: site and CMS admin · traces: site and CMS\", \"ns\", \"artistlabco-com(-staging)?\"), \"about\", \"no RUM · traces: API and factory worker\", \"ns\", \"matchmark\"), \"about\", \"no RUM · no traces\", \"about\", \"\"))",
+        "definition": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"about\", \"RUM: site · traces: site\", \"ns\", \"offby1-cc\"), \"about\", \"RUM: site and CMS admin · traces: site and CMS\", \"ns\", \"artistlabco-com(-staging)?\"), \"about\", \"no RUM · traces: API and factory worker\", \"ns\", \"matchmark\"), \"about\", \"RUM: front · traces: API\", \"ns\", \"cauce\"), \"about\", \"no RUM · no traces\", \"about\", \"\"))",
         "query": {
           "qryType": 5,
-          "query": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"about\", \"RUM: site · traces: site\", \"ns\", \"offby1-cc\"), \"about\", \"RUM: site and CMS admin · traces: site and CMS\", \"ns\", \"artistlabco-com(-staging)?\"), \"about\", \"no RUM · traces: API and factory worker\", \"ns\", \"matchmark\"), \"about\", \"no RUM · no traces\", \"about\", \"\"))",
+          "query": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"about\", \"RUM: site · traces: site\", \"ns\", \"offby1-cc\"), \"about\", \"RUM: site and CMS admin · traces: site and CMS\", \"ns\", \"artistlabco-com(-staging)?\"), \"about\", \"no RUM · traces: API and factory worker\", \"ns\", \"matchmark\"), \"about\", \"RUM: front · traces: API\", \"ns\", \"cauce\"), \"about\", \"no RUM · no traces\", \"about\", \"\"))",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "regex": "/about=\"([^\"]+)\"/",
@@ -2518,10 +2523,10 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"edge\", \"2e5c4ce565da7cd5ba3e9d3588fe576c\", \"ns\", \"offby1-cc\"), \"hosts\", \"offby1.cc, www.offby1.cc\", \"ns\", \"offby1-cc\"), \"edge\", \"bf3d282f1920e41701c27cc5be3da43e\", \"ns\", \"artistlabco-com(-staging)?|mautic-artistlabco-com\"), \"hosts\", \"artistlabco.com, www.artistlabco.com, cms.artistlabco.com\", \"ns\", \"artistlabco-com\"), \"hosts\", \"staging.artistlabco.com, cms-staging.artistlabco.com\", \"ns\", \"artistlabco-com-staging\"), \"hosts\", \"mautic.artistlabco.com\", \"ns\", \"mautic-artistlabco-com\") unless on (edge) label_replace(vector(1), \"edge\", \"\", \"\", \"\"))",
+        "definition": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"edge\", \"2e5c4ce565da7cd5ba3e9d3588fe576c\", \"ns\", \"offby1-cc\"), \"hosts\", \"offby1.cc, www.offby1.cc\", \"ns\", \"offby1-cc\"), \"edge\", \"bf3d282f1920e41701c27cc5be3da43e\", \"ns\", \"artistlabco-com(-staging)?|mautic-artistlabco-com\"), \"hosts\", \"artistlabco.com, www.artistlabco.com, cms.artistlabco.com\", \"ns\", \"artistlabco-com\"), \"hosts\", \"staging.artistlabco.com, cms-staging.artistlabco.com\", \"ns\", \"artistlabco-com-staging\"), \"hosts\", \"mautic.artistlabco.com\", \"ns\", \"mautic-artistlabco-com\"), \"edge\", \"068d993d1c3f23e994211457c96476f8\", \"ns\", \"cauce\"), \"hosts\", \"cauce.0xc0.cc\", \"ns\", \"cauce\") unless on (edge) label_replace(vector(1), \"edge\", \"\", \"\", \"\"))",
         "query": {
           "qryType": 5,
-          "query": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"edge\", \"2e5c4ce565da7cd5ba3e9d3588fe576c\", \"ns\", \"offby1-cc\"), \"hosts\", \"offby1.cc, www.offby1.cc\", \"ns\", \"offby1-cc\"), \"edge\", \"bf3d282f1920e41701c27cc5be3da43e\", \"ns\", \"artistlabco-com(-staging)?|mautic-artistlabco-com\"), \"hosts\", \"artistlabco.com, www.artistlabco.com, cms.artistlabco.com\", \"ns\", \"artistlabco-com\"), \"hosts\", \"staging.artistlabco.com, cms-staging.artistlabco.com\", \"ns\", \"artistlabco-com-staging\"), \"hosts\", \"mautic.artistlabco.com\", \"ns\", \"mautic-artistlabco-com\") unless on (edge) label_replace(vector(1), \"edge\", \"\", \"\", \"\"))",
+          "query": "query_result(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(vector(1), \"ns\", \"$app\", \"\", \"\"), \"edge\", \"2e5c4ce565da7cd5ba3e9d3588fe576c\", \"ns\", \"offby1-cc\"), \"hosts\", \"offby1.cc, www.offby1.cc\", \"ns\", \"offby1-cc\"), \"edge\", \"bf3d282f1920e41701c27cc5be3da43e\", \"ns\", \"artistlabco-com(-staging)?|mautic-artistlabco-com\"), \"hosts\", \"artistlabco.com, www.artistlabco.com, cms.artistlabco.com\", \"ns\", \"artistlabco-com\"), \"hosts\", \"staging.artistlabco.com, cms-staging.artistlabco.com\", \"ns\", \"artistlabco-com-staging\"), \"hosts\", \"mautic.artistlabco.com\", \"ns\", \"mautic-artistlabco-com\"), \"edge\", \"068d993d1c3f23e994211457c96476f8\", \"ns\", \"cauce\"), \"hosts\", \"cauce.0xc0.cc\", \"ns\", \"cauce\") unless on (edge) label_replace(vector(1), \"edge\", \"\", \"\", \"\"))",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "regex": "/edge=\"(?<value>[^\"]+)\".*hosts=\"(?<text>[^\"]+)\"/",

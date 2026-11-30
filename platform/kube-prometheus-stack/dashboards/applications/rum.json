@@ -38,7 +38,7 @@
         "enable": false,
         "hide": false,
         "iconColor": "#34D399",
-        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}))[15m:1m]) * 1000) and (count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}) unless count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark\", image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m)), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
+        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}))[15m:1m]) * 1000) and (count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}) unless count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m)), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
         "step": "60s",
         "titleFormat": "{{namespace}} {{version}}",
         "textFormat": "{{image_spec}}",
@@ -1412,7 +1412,7 @@
         "name": "app",
         "label": "app",
         "type": "custom",
-        "query": "offby1-cc,artistlabco-com,artistlabco-com-cms",
+        "query": "offby1-cc,artistlabco-com,artistlabco-com-cms,cauce",
         "options": [
           {
             "text": "offby1-cc",
@@ -1428,6 +1428,11 @@
             "text": "artistlabco-com-cms",
             "value": "artistlabco-com-cms",
             "selected": false
+          },
+          {
+            "text": "cauce",
+            "value": "cauce",
+            "selected": false
           }
         ],
         "current": {
@@ -1439,7 +1444,7 @@
         "multi": false,
         "skipUrlSync": false,
         "description": "The Faro application.",
-        "allValue": "offby1-cc|artistlabco-com|artistlabco-com-cms"
+        "allValue": "offby1-cc|artistlabco-com|artistlabco-com-cms|cauce"
       }
     ]
   },
