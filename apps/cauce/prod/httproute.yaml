@@ -27,6 +27,23 @@ spec:
     sourceCriterion:
       requestHeaderName: Cf-Connecting-Ip
 ---
+# Protects the application's one replica and its small database pool: each
+# request with a well-formed session cookie costs a pool read, valid or not.
+# Per visitor: CF-Connecting-IP, since X-Forwarded-For ends in the load
+# balancer's address, the same for everyone (../README.md, Client address).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-rate-limit
+  namespace: cauce
+spec:
+  rateLimit:
+    average: 10
+    period: 1s
+    burst: 60
+    sourceCriterion:
+      requestHeaderName: Cf-Connecting-Ip
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -64,6 +81,40 @@ spec:
         - name: otel-gateway
           namespace: opentelemetry
           port: 8886
+    # Requests to the application that cost a pool read; pages and static
+    # files are not limited.
+    - matches:
+        - path: {type: PathPrefix, value: /api/}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: security-headers
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: api-rate-limit
+      backendRefs:
+        - name: cauce
+          port: 80
+    - matches:
+        - path: {type: PathPrefix, value: /ws}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: security-headers
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: api-rate-limit
+      backendRefs:
+        - name: cauce
+          port: 80
     - filters:
         - type: ExtensionRef
           extensionRef:

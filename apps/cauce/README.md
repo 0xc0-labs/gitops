@@ -120,6 +120,13 @@ and this route adds its own (`security-headers` in `prod/httproute.yaml`: no
 framing, Permissions-Policy, COOP/CORP). The application sets its own
 Content-Security-Policy.
 
+## Rate limit
+
+`/api/` and `/ws` are limited per visitor (`Cf-Connecting-Ip`) by the
+`api-rate-limit` middleware in `prod/httproute.yaml`: 10 requests a second on
+average, burst 60. A visitor over it gets `429` from Traefik, before the
+request reaches the pod. The front's pages and static files are not limited.
+
 ## RUM
 
 `RUM_ENABLED=true` turns Faro on in the front, which names itself `cauce` and
