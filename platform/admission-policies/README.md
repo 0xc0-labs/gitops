@@ -12,8 +12,8 @@ Needs Kubernetes 1.36 (`admissionregistration.k8s.io/v1` serves both kinds).
 
 A namespace whose pods belong on `apps` carries `0xc0.cc/pool: apps`:
 `offby1-cc`, `artistlabco-com`, `artistlabco-com-staging`,
-`mautic-artistlabco-com`, `plane`, `matchmark` and `matchmark-sandboxes`
-(its `egress-proxy` runs on `apps`; the sandbox pods are gVisor, below). The
+`mautic-artistlabco-com`, `plane`, `matchmark`, `cauce` and
+`matchmark-sandboxes` (its `egress-proxy` runs on `apps`; the sandbox pods are gVisor, below). The
 label sits in the Namespace manifest, in git.
 
 ## What the policies do

@@ -1412,7 +1412,7 @@
         "name": "app",
         "label": "app",
         "type": "custom",
-        "query": "offby1-cc,artistlabco-com,artistlabco-com-cms",
+        "query": "offby1-cc,artistlabco-com,artistlabco-com-cms,cauce",
         "options": [
           {
             "text": "offby1-cc",
@@ -1428,6 +1428,11 @@
             "text": "artistlabco-com-cms",
             "value": "artistlabco-com-cms",
             "selected": false
+          },
+          {
+            "text": "cauce",
+            "value": "cauce",
+            "selected": false
           }
         ],
         "current": {
@@ -1439,7 +1444,7 @@
         "multi": false,
         "skipUrlSync": false,
         "description": "The Faro application.",
-        "allValue": "offby1-cc|artistlabco-com|artistlabco-com-cms"
+        "allValue": "offby1-cc|artistlabco-com|artistlabco-com-cms|cauce"
       }
     ]
   },

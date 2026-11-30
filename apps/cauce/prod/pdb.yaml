@@ -1,0 +1,11 @@
+# One replica by design: `minAvailable: 1` would block every node drain.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cauce
+  namespace: cauce
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cauce

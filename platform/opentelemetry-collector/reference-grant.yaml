@@ -15,6 +15,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       namespace: artistlabco-com-staging
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: cauce
   to:
     - group: ""
       kind: Service

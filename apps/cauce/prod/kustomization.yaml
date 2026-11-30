@@ -1,0 +1,24 @@
+# Backups: the application's data is in the shared PostgreSQL, dumped nightly
+# by platform/postgres (postgres-dumps/<database>), and it has no volume of
+# its own.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cauce
+resources:
+  - namespace.yaml
+  - vault-secrets.yaml
+  - network-policy.yaml
+  - migrate.yaml
+  - deployment.yaml
+  - pdb.yaml
+  - httproute.yaml
+# The pin (../README.md, Upgrades).
+images:
+  - name: ghcr.io/0xc0-labs/cauce
+    newTag: sha-33ba664
+    digest: sha256:459599f0aa0a63bd55778393a2c2e9b19bcd46eecc190789fc5575efe3c2955d
+configMapGenerator:
+  - name: release
+    literals:
+      - APP_VERSION=sha-33ba664
+      - APP_ENVIRONMENT=prod
