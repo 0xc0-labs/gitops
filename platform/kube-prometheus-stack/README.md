@@ -105,6 +105,15 @@ To add one, put its JSON in `dashboards/<folder>/<name>.json` with a stable
 entry beside the others with its folder. One ConfigMap per dashboard: Argo CD's
 last-applied annotation caps one near 256 KiB.
 
+Every request figure on the Traefik panels (counts, rates, shares by status,
+availability and latency quantiles) selects `protocol="http"`. Traefik
+records a websocket's or a stream's whole lifetime as the duration of its
+request, so a page that keeps a socket open made p95 read the histogram's
+top bucket (10 s) over requests that took milliseconds, and counted the
+socket as a request. The Apps board's `Connections` card counts the rest
+(`protocol!="http"`) and reads — for an application with none. Figures from
+traces, the edge's analytics and the browsers' measurements are untouched.
+
 ### The boards
 
 | Board | `uid` | For |
