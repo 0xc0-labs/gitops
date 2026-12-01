@@ -114,12 +114,24 @@ socket as a request. The Apps board's `Connections` card counts the rest
 (`protocol!="http"`) and reads — for an application with none. Figures from
 traces, the edge's analytics and the browsers' measurements are untouched.
 
+The Apps and Web vitals boards find the applications by themselves (#826):
+their selectors and what hangs from them (environment, signal names, whether
+the site carries RUM) read `application:namespace:info` and
+`traefik_service:route:info` ([What Prometheus
+knows](#what-prometheus-knows-of-a-route-and-of-an-application)), so a new
+application whose Namespace declares `0xc0.cc/application` and
+`0xc0.cc/environment` appears with its panels working and no change to a
+board. The Apps board has no row for the application's Cloudflare zone: the
+zone's tag is the account's, which no metric of the cluster carries, and a
+board holds no list of its own. The row comes back when that tag reaches the
+data.
+
 ### The boards
 
 | Board | `uid` | For |
 |---|---|---|
 | Estate | `home` | The estate on one screen: a health score, the KPI strip, the map of hosts, pools and nodes, traffic from entrypoint to service, the edge, golden signals per public site, the tools behind WARP, memory by pool, the log pulse and the latest errors, pool capacity, and changes |
-| Apps | `apps` | One application, chosen with `app`: header, availability against its SLO, web vitals, traffic, top pages and devices, the site at the edge, two releases compared, latency, errors and pods |
+| Apps | `apps` | One application, chosen with `app`: header, availability against its SLO, web vitals, traffic, top pages and devices, two releases compared, latency, errors and pods |
 | Matchmark | `matchmark` | Its API, the factory worker and Temporal, and its tasks while they run |
 | Web vitals | `applications-rum` | Real-user web vitals across the sites, from Faro |
 | Traces / Overall, Traces / By service | `traces-overall`, `traces-by-service` | Spans, latency and the service map, for every service or one |

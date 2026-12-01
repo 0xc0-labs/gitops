@@ -38,7 +38,7 @@
         "enable": false,
         "hide": false,
         "iconColor": "#34D399",
-        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}))[15m:1m]) * 1000) and (count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}) unless count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m)), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
+        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) ((kube_pod_container_info{image_spec=~\"ghcr.io/0xc0-labs/.*\"} * on (namespace) group_left () application:namespace:info{environment!=\"\"})))[15m:1m]) * 1000) and (count by (namespace, image_spec) ((kube_pod_container_info{image_spec=~\"ghcr.io/0xc0-labs/.*\"} * on (namespace) group_left () application:namespace:info{environment!=\"\"})) unless count by (namespace, image_spec) (kube_pod_container_info{image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m * on (namespace) group_left () application:namespace:info{environment!=\"\"})), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
         "step": "60s",
         "titleFormat": "{{namespace}} {{version}}",
         "textFormat": "{{image_spec}}",
