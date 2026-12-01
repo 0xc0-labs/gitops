@@ -393,20 +393,9 @@ stays a tag. A zone that is added shows up with no change to a board. A
 zone's colour is its place among the zones' names, from a palette of eight
 that then repeats.
 
-The zones' tags, which are not secret, as they stand today:
-
-| Zone | Tag |
-|---|---|
-| 0xc0.cc | `068d993d1c3f23e994211457c96476f8` |
-| artistlabco.com | `bf3d282f1920e41701c27cc5be3da43e` |
-| asrtistlabco.com | `60a42fad95616837c4f586ccd932e6ba` |
-| matchmark.dev | `6fd27750f9a3be154e18dba1774ddf00` |
-| offby1.cc | `2e5c4ce565da7cd5ba3e9d3588fe576c` |
-| sergioaten.cloud | `35b6a78fcef59563a54825ff503f0a27` |
-
 ### An example query
 
-Requests by status for one zone over the dashboard's range. In a panel: data
+Requests by status for the zones the `zones` variable holds, over the dashboard's range. In a panel: data
 source `cloudflare`, type GraphQL, method POST, parser Backend (JSONata),
 format Table, root selector `data.viewer.zones.httpRequestsAdaptiveGroups`,
 columns `dimensions.edgeResponseStatus` (number) and `count` (number):
@@ -414,7 +403,7 @@ columns `dimensions.edgeResponseStatus` (number) and `count` (number):
 ```graphql
 query {
   viewer {
-    zones(filter: {zoneTag: "2e5c4ce565da7cd5ba3e9d3588fe576c"}) {
+    zones(filter: {zoneTag_in: ${zones:json}}) {
       httpRequestsAdaptiveGroups(
         limit: 100
         filter: {datetime_geq: "${__timeFrom:date:iso}", datetime_lt: "${__timeTo:date:iso}"}

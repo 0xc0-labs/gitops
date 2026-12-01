@@ -815,29 +815,27 @@
       {
         "name": "entrypoint",
         "label": "entrypoint",
-        "type": "custom",
-        "query": "websecure,internal",
-        "options": [
-          {
-            "text": "websecure",
-            "value": "websecure",
-            "selected": true
-          },
-          {
-            "text": "internal",
-            "value": "internal",
-            "selected": false
-          }
-        ],
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(traefik_entrypoint_requests_total, entrypoint)",
+          "refId": "entrypoint"
+        },
+        "definition": "label_values(traefik_entrypoint_requests_total, entrypoint)",
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0,
+        "includeAll": true,
+        "multi": false,
         "current": {
           "text": "All",
           "value": "$__all"
         },
-        "hide": 0,
-        "includeAll": true,
-        "multi": false,
+        "options": [],
         "skipUrlSync": false,
-        "description": "websecure is the public tunnel; internal is WARP only.",
         "allValue": ".*"
       }
     ]
