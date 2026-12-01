@@ -114,6 +114,24 @@ socket as a request. The Apps board's `Connections` card counts the rest
 (`protocol!="http"`) and reads — for an application with none. Figures from
 traces, the edge's analytics and the browsers' measurements are untouched.
 
+The Apps and Web vitals boards find the applications by themselves (#826):
+their selectors and what hangs from them (environment, signal names, whether
+the site carries RUM) read `application:namespace:info` and
+`traefik_service:route:info` ([What Prometheus
+knows](#what-prometheus-knows-of-a-route-and-of-an-application)), so a new
+application whose Namespace declares `0xc0.cc/application` and
+`0xc0.cc/environment` appears with its panels working and no change to a
+board. The Apps board's Edge row finds the application's Cloudflare zone the
+same way: the zone's tag is the account's, which no metric of the cluster
+carries, so the hidden variable `edge` asks the `cloudflare` data source for
+the account's zones and keeps those whose name is, or is a parent domain of, a
+public host of the application (`application:route_host:info`, read by the
+hidden variable `hosts`). No board holds a list of zones. On Web vitals, the
+`signal` variable lists the service names Loki holds for the selected
+applications' signals (`signal_names`, the hidden variable `signals`), so an
+application and its components, such as a site and its CMS's admin, read
+together with All or apart.
+
 ### The boards
 
 | Board | `uid` | For |
@@ -450,7 +468,7 @@ Cloudflare, whose other blocks read the cards' frames through `-- Dashboard --`.
 |---|---|
 | Estate, Edge | Requests per hour at the edge (`httpRequestsAdaptiveGroups`, every zone) against Traefik's `websecure` entrypoint, the origin; the edge's 5xx share; the top countries; what the WAF blocked (`firewallEventsAdaptive`); and each tunnel's connectors, one dot each, from the job `cloudflared` |
 | Estate, Sites up · 30 d | The share of requests over 30 days that the edge answered with a status under 500, for every zone (`httpRequests1dGroups`, unsampled), or Traefik's view of the public sites when that query returns nothing: the routes marked `public`, a site's RUM rule left out. Infinity's macros take no offset, so the first day comes from the hidden variable `edge_since` |
-| Apps, Edge | The app's hosts at the edge: requests, cache hits, 5xx and top countries. The hidden variable `edge` gives the app's zone and its public hosts, and repeats the row. An app behind WARP has none, but Grafana still draws a repeat over an empty variable once: its row, titled Edge alone by the hidden variable `edge_title`, holds one line that says it is reached over WARP only |
+| Apps, Edge | The app's zone at the edge: requests, cache hits, 5xx and top countries, kept to the app's public hosts (the hidden variable `hosts`). The hidden variable `edge` gives the zone, its tag as the value and its name as the text, from Cloudflare's own list of zones, and repeats the row. An app behind WARP has none, but Grafana still draws a repeat over an empty variable once: its row, titled Edge alone by the hidden variable `edge_title`, holds one line that says it is reached over WARP only |
 | Cloudflare | The cards, then requests by zone and by status class, countries and WAF events, every zone; the tunnels from Prometheus |
 
 Past 96 hours, a point of a chart is the hourly mean of several hours, so a

@@ -38,7 +38,7 @@
         "enable": false,
         "hide": false,
         "iconColor": "#34D399",
-        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}))[15m:1m]) * 1000) and (count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}) unless count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m)), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
+        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) ((kube_pod_container_info{image_spec=~\"ghcr.io/0xc0-labs/.*\"} * on (namespace) group_left () application:namespace:info{environment!=\"\"})))[15m:1m]) * 1000) and (count by (namespace, image_spec) ((kube_pod_container_info{image_spec=~\"ghcr.io/0xc0-labs/.*\"} * on (namespace) group_left () application:namespace:info{environment!=\"\"})) unless count by (namespace, image_spec) (kube_pod_container_info{image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m * on (namespace) group_left () application:namespace:info{environment!=\"\"})), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
         "step": "60s",
         "titleFormat": "{{namespace}} {{version}}",
         "textFormat": "{{image_spec}}",
@@ -153,7 +153,7 @@
             "uid": "loki"
           },
           "refId": "A",
-          "expr": "sum(count_over_time({service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" [$__range]))",
           "editorMode": "code",
           "queryType": "instant"
         },
@@ -163,7 +163,7 @@
             "uid": "loki"
           },
           "refId": "B",
-          "expr": "sum(count_over_time({service_name=~\"$app\"} | kind=\"event\" | logfmt | app_environment!=\"probe\" | event_name=\"session_start\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"event\" | logfmt | app_environment!=\"probe\" | event_name=\"session_start\" [$__range]))",
           "editorMode": "code",
           "queryType": "instant"
         },
@@ -173,7 +173,7 @@
             "uid": "loki"
           },
           "refId": "C",
-          "expr": "sum(count_over_time({service_name=~\"$app\"} | kind=\"exception\" | logfmt | app_environment!=\"probe\" [$__range]))",
+          "expr": "sum(count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"exception\" | logfmt | app_environment!=\"probe\" [$__range]))",
           "editorMode": "code",
           "queryType": "instant"
         },
@@ -183,7 +183,7 @@
             "uid": "loki"
           },
           "refId": "D",
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_lcp!=\"\" | unwrap value_lcp | __error__=\"\" [$__range]) by ()",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_lcp!=\"\" | unwrap value_lcp | __error__=\"\" [$__range]) by ()",
           "editorMode": "code",
           "queryType": "instant"
         },
@@ -193,7 +193,7 @@
             "uid": "loki"
           },
           "refId": "E",
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_inp!=\"\" | unwrap value_inp | __error__=\"\" [$__range]) by ()",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_inp!=\"\" | unwrap value_inp | __error__=\"\" [$__range]) by ()",
           "editorMode": "code",
           "queryType": "instant"
         },
@@ -203,7 +203,7 @@
             "uid": "loki"
           },
           "refId": "F",
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_cls!=\"\" | unwrap value_cls | __error__=\"\" [$__range]) by ()",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_cls!=\"\" | unwrap value_cls | __error__=\"\" [$__range]) by ()",
           "editorMode": "code",
           "queryType": "instant"
         }
@@ -277,7 +277,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_lcp!=\"\" | unwrap value_lcp | __error__=\"\" [$__range]) by (service_name)",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_lcp!=\"\" | unwrap value_lcp | __error__=\"\" [$__range]) by (service_name)",
           "queryType": "instant",
           "editorMode": "code",
           "refId": "LCP"
@@ -287,7 +287,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_inp!=\"\" | unwrap value_inp | __error__=\"\" [$__range]) by (service_name)",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_inp!=\"\" | unwrap value_inp | __error__=\"\" [$__range]) by (service_name)",
           "queryType": "instant",
           "editorMode": "code",
           "refId": "INP"
@@ -297,7 +297,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_cls!=\"\" | unwrap value_cls | __error__=\"\" [$__range]) by (service_name)",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_cls!=\"\" | unwrap value_cls | __error__=\"\" [$__range]) by (service_name)",
           "queryType": "instant",
           "editorMode": "code",
           "refId": "CLS"
@@ -307,7 +307,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_fcp!=\"\" | unwrap value_fcp | __error__=\"\" [$__range]) by (service_name)",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_fcp!=\"\" | unwrap value_fcp | __error__=\"\" [$__range]) by (service_name)",
           "queryType": "instant",
           "editorMode": "code",
           "refId": "FCP"
@@ -317,7 +317,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" | unwrap value_ttfb | __error__=\"\" [$__range]) by (service_name)",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" | unwrap value_ttfb | __error__=\"\" [$__range]) by (service_name)",
           "queryType": "instant",
           "editorMode": "code",
           "refId": "TTFB"
@@ -655,7 +655,7 @@
             "uid": "loki"
           },
           "refId": "LCP",
-          "expr": "sum by (context_rating) (count_over_time({service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_lcp!=\"\" [$__range]))",
+          "expr": "sum by (context_rating) (count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_lcp!=\"\" [$__range]))",
           "queryType": "instant"
         },
         {
@@ -664,7 +664,7 @@
             "uid": "loki"
           },
           "refId": "INP",
-          "expr": "sum by (context_rating) (count_over_time({service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_inp!=\"\" [$__range]))",
+          "expr": "sum by (context_rating) (count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_inp!=\"\" [$__range]))",
           "queryType": "instant"
         },
         {
@@ -673,7 +673,7 @@
             "uid": "loki"
           },
           "refId": "CLS",
-          "expr": "sum by (context_rating) (count_over_time({service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_cls!=\"\" [$__range]))",
+          "expr": "sum by (context_rating) (count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_cls!=\"\" [$__range]))",
           "queryType": "instant"
         },
         {
@@ -682,7 +682,7 @@
             "uid": "loki"
           },
           "refId": "FCP",
-          "expr": "sum by (context_rating) (count_over_time({service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_fcp!=\"\" [$__range]))",
+          "expr": "sum by (context_rating) (count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_fcp!=\"\" [$__range]))",
           "queryType": "instant"
         },
         {
@@ -691,7 +691,7 @@
             "uid": "loki"
           },
           "refId": "TTFB",
-          "expr": "sum by (context_rating) (count_over_time({service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" [$__range]))",
+          "expr": "sum by (context_rating) (count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" [$__range]))",
           "queryType": "instant"
         }
       ],
@@ -771,7 +771,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_lcp!=\"\" | unwrap value_lcp | __error__=\"\" [$__auto]) by ()",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_lcp!=\"\" | unwrap value_lcp | __error__=\"\" [$__auto]) by ()",
           "queryType": "range",
           "editorMode": "code",
           "legendFormat": "LCP",
@@ -782,7 +782,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_inp!=\"\" | unwrap value_inp | __error__=\"\" [$__auto]) by ()",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_inp!=\"\" | unwrap value_inp | __error__=\"\" [$__auto]) by ()",
           "queryType": "range",
           "editorMode": "code",
           "legendFormat": "INP",
@@ -793,7 +793,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_fcp!=\"\" | unwrap value_fcp | __error__=\"\" [$__auto]) by ()",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_fcp!=\"\" | unwrap value_fcp | __error__=\"\" [$__auto]) by ()",
           "queryType": "range",
           "editorMode": "code",
           "legendFormat": "FCP",
@@ -804,7 +804,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" | unwrap value_ttfb | __error__=\"\" [$__auto]) by ()",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" | unwrap value_ttfb | __error__=\"\" [$__auto]) by ()",
           "queryType": "range",
           "editorMode": "code",
           "legendFormat": "TTFB",
@@ -945,7 +945,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "quantile_over_time(0.75, {service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_cls!=\"\" | unwrap value_cls | __error__=\"\" [$__auto]) by ()",
+          "expr": "quantile_over_time(0.75, {service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_cls!=\"\" | unwrap value_cls | __error__=\"\" [$__auto]) by ()",
           "queryType": "range",
           "editorMode": "code",
           "legendFormat": "CLS",
@@ -1063,7 +1063,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "topk(10, sum by (page) (count_over_time({service_name=~\"$app\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" | label_format page=`{{ regexReplaceAll \"^https?://\" .page_url \"\" }}` [$__range])))",
+          "expr": "topk(10, sum by (page) (count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"measurement\" | logfmt | type=\"web-vitals\" | app_environment!=\"probe\" | value_ttfb!=\"\" | label_format page=`{{ regexReplaceAll \"^https?://\" .page_url \"\" }}` [$__range])))",
           "queryType": "instant",
           "editorMode": "code",
           "refId": "A"
@@ -1137,7 +1137,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (browser_name) (count_over_time({service_name=~\"$app\"} | kind=\"event\" | logfmt | app_environment!=\"probe\" | event_name=\"session_start\" [$__range]))",
+          "expr": "sum by (browser_name) (count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"event\" | logfmt | app_environment!=\"probe\" | event_name=\"session_start\" [$__range]))",
           "queryType": "instant",
           "editorMode": "code",
           "refId": "A"
@@ -1211,7 +1211,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (browser_mobile) (count_over_time({service_name=~\"$app\"} | kind=\"event\" | logfmt | app_environment!=\"probe\" | event_name=\"session_start\" [$__range]))",
+          "expr": "sum by (browser_mobile) (count_over_time({service_name=~\"${signal:pipe}\"} | kind=\"event\" | logfmt | app_environment!=\"probe\" | event_name=\"session_start\" [$__range]))",
           "queryType": "instant",
           "editorMode": "code",
           "refId": "A"
@@ -1298,7 +1298,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service_name=~\"$app\"} | kind=\"exception\"",
+          "expr": "{service_name=~\"${signal:pipe}\"} | kind=\"exception\"",
           "queryType": "range",
           "editorMode": "code",
           "maxLines": 100,
@@ -1353,7 +1353,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service_name=~\"$app\"} | kind=\"measurement\"",
+          "expr": "{service_name=~\"${signal:pipe}\"} | kind=\"measurement\"",
           "queryType": "range",
           "editorMode": "code",
           "maxLines": 100,
@@ -1411,40 +1411,96 @@
       {
         "name": "app",
         "label": "app",
-        "type": "custom",
-        "query": "offby1-cc,artistlabco-com,artistlabco-com-cms,cauce",
-        "options": [
-          {
-            "text": "offby1-cc",
-            "value": "offby1-cc",
-            "selected": true
-          },
-          {
-            "text": "artistlabco-com",
-            "value": "artistlabco-com",
-            "selected": false
-          },
-          {
-            "text": "artistlabco-com-cms",
-            "value": "artistlabco-com-cms",
-            "selected": false
-          },
-          {
-            "text": "cauce",
-            "value": "cauce",
-            "selected": false
-          }
-        ],
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "query_result(group by (application) (application:namespace:info * on (namespace) group_left () label_replace(group by (route_namespace) (traefik_service:route:info{rum=\"true\"}), \"namespace\", \"$1\", \"route_namespace\", \"(.+)\")))",
+        "query": {
+          "qryType": 5,
+          "query": "query_result(group by (application) (application:namespace:info * on (namespace) group_left () label_replace(group by (route_namespace) (traefik_service:route:info{rum=\"true\"}), \"namespace\", \"$1\", \"route_namespace\", \"(.+)\")))",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "regex": "/application=\"([^\"]+)\"/",
+        "hide": 0,
+        "includeAll": true,
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "skipUrlSync": false,
+        "description": "The applications whose routes carry the browsers' RUM.",
         "current": {
           "text": "All",
           "value": "$__all"
         },
+        "options": []
+      },
+      {
+        "name": "signals",
+        "label": "signals",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "query_result(group by (signal_names) (application:namespace:info{application=~\"$app\"}))",
+        "query": {
+          "qryType": 5,
+          "query": "query_result(group by (signal_names) (application:namespace:info{application=~\"$app\"}))",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "regex": "/signal_names=\"([^\"]+)\"/",
+        "hide": 2,
+        "includeAll": true,
+        "multi": true,
+        "refresh": 2,
+        "sort": 0,
+        "skipUrlSync": false,
+        "description": "The service names the selected applications' browser signals (Faro) carry, as regexes (README, What Prometheus knows).",
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      },
+      {
+        "name": "signal",
+        "label": "signal",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "definition": "service_name",
+        "query": {
+          "label": "service_name",
+          "refId": "LokiVariableQueryEditor-VariableQuery",
+          "stream": "{service_name=~\"${signals:pipe}\"}",
+          "type": 1
+        },
+        "regex": "",
         "hide": 0,
         "includeAll": true,
-        "multi": false,
+        "allValue": "${signals:pipe}",
+        "multi": true,
+        "refresh": 2,
+        "sort": 1,
         "skipUrlSync": false,
-        "description": "The Faro application.",
-        "allValue": "offby1-cc|artistlabco-com|artistlabco-com-cms|cauce"
+        "description": "The service names the selected applications' browser signals carry, read from Loki's own values for them: an application and its components (its CMS's admin) together, with All, or apart.",
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
       }
     ]
   },
