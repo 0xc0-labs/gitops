@@ -7,7 +7,7 @@ Grafana.
 
 | What | How |
 |---|---|
-| Tempo | Grafana's `tempo` chart, monolithic, one replica. Requests 100m / 768Mi, memory limit 2Gi (the generator holds live traces in memory) |
+| Tempo | Grafana's `tempo` chart, monolithic, one replica. Requests 100m / 1Gi, memory limit 3Gi, `GOMEMLIMIT` 2600MiB. The working set is about 800 MiB idle and reached 1.9 GiB while a dashboard asked for 7 days of traces every minute, which killed the pod at 2Gi (#818). Queries are bounded too: at most 4 run at once per querier and 50 jobs per search or metrics query, the rest wait |
 | Storage | Blocks in the R2 bucket `tempo-blocks`, region `auto`. The Longhorn volume (10 Gi) holds the WAL and the metrics generator's WAL and local blocks (`/var/tempo/generator`) |
 | Retention | 14 days (`336h`), enforced by the compactor on the bucket |
 | TraceQL metrics range | Up to 7 days (`query_frontend.metrics.max_duration: 168h`); Tempo's default of 3h left Grafana's trace panels empty beyond it |

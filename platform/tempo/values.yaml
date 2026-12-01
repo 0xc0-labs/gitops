@@ -56,6 +56,15 @@ tempo:
   queryFrontend:
     metrics:
       max_duration: 168h
+      concurrent_jobs: 50
+    search:
+      concurrent_jobs: 50
+  # The Matchmark dashboard sends four 7-day queries a minute, and Tempo ran
+  # every job of each at once (up to 20 per querier by default) with no memory
+  # ceiling: the working set reached 1.9 GiB of the 2 Gi limit and the pod
+  # was OOMKilled four times (#818). Jobs beyond these queue instead.
+  querier:
+    max_concurrent_queries: 4
   overrides:
     defaults:
       metrics_generator:
@@ -70,12 +79,19 @@ tempo:
     allowPrivilegeEscalation: false
     capabilities:
       drop: [ALL]
+  # Near 85% of the memory limit, so the garbage collector works before the
+  # kernel kills the pod.
+  extraEnv:
+    - name: GOMEMLIMIT
+      value: 2600MiB
+  # Working set 2026-11-26 to 2026-12-01: p50 1026 MiB, p95 1409 MiB, maximum
+  # 1900 MiB, about 800 MiB with no dashboard open (#818).
   resources:
     requests:
       cpu: 100m
-      memory: 768Mi
+      memory: 1Gi
     limits:
-      memory: 2Gi
+      memory: 3Gi
 
 # The chart's, with the seccomp profile the namespace's restricted level asks.
 securityContext:
