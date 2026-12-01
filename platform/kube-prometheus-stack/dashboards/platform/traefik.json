@@ -38,7 +38,7 @@
         "enable": false,
         "hide": false,
         "iconColor": "#34D399",
-        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}))[15m:1m]) * 1000) and (count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"}) unless count by (namespace, image_spec) (kube_pod_container_info{namespace=~\"offby1-cc|artistlabco-com|artistlabco-com-staging|mautic-artistlabco-com|plane|matchmark|cauce\", image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m)), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
+        "expr": "label_replace((min_over_time(timestamp(count by (namespace, image_spec) (kube_pod_container_info{image_spec=~\"ghcr.io/0xc0-labs/.*\"} and on (namespace) application:namespace:info))[15m:1m]) * 1000) and (count by (namespace, image_spec) (kube_pod_container_info{image_spec=~\"ghcr.io/0xc0-labs/.*\"} and on (namespace) application:namespace:info) unless count by (namespace, image_spec) (kube_pod_container_info{image_spec=~\"ghcr.io/0xc0-labs/.*\"} offset 10m and on (namespace) application:namespace:info)), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@:]+)(@.*)?\")",
         "step": "60s",
         "titleFormat": "{{namespace}} {{version}}",
         "textFormat": "{{image_spec}}",
@@ -559,7 +559,7 @@
     {
       "type": "timeseries",
       "title": "Requests by service",
-      "description": "The ten busiest backends, requests per hour. Long-lived connections (websockets, streams) are left out of every request count.",
+      "description": "The ten busiest services, named by their route's host, requests per hour. A service the route table does not know keeps the name Traefik gives it. Long-lived connections (websockets, streams) are left out of every request count.",
       "transparent": true,
       "targets": [
         {
@@ -567,8 +567,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(topk(10, sum by (name) (label_replace(label_replace(label_replace(rate(traefik_service_requests_total{protocol=\"http\", exported_service=~\"httproute-.*\"}[$__rate_interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"))) * 3600)",
-          "legendFormat": "{{name}}",
+          "expr": "(topk(10, sum by (name, rum_tag) (label_replace(label_replace(label_replace(rate(traefik_service_requests_total{protocol=\"http\", exported_service=~\"httproute-.*\"}[$__rate_interval]) * on (exported_service) group_left (host, rum) traefik_service:route:info, \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"host\", \"(.+)\"), \"rum_tag\", \" (RUM)\", \"rum\", \"true\"))) * 3600)",
+          "legendFormat": "{{name}}{{rum_tag}}",
           "range": true,
           "instant": false,
           "editorMode": "code",
@@ -636,142 +636,7 @@
         "w": 12,
         "x": 0,
         "y": 13
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^monitoring-kube-prometheus-stack-grafana$",
-            "renamePattern": "Grafana"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^vault-vault-active$",
-            "renamePattern": "Vault"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^headlamp-headlamp$",
-            "renamePattern": "Headlamp"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^argocd-argocd-server$",
-            "renamePattern": "Argo CD"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^longhorn-system-longhorn-frontend$",
-            "renamePattern": "Longhorn"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^matchmark-api$",
-            "renamePattern": "Matchmark API"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^matchmark-gateway$",
-            "renamePattern": "Matchmark gateway"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^matchmark-temporal-web$",
-            "renamePattern": "Temporal UI"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^offby1-cc-offby1-cc$",
-            "renamePattern": "offby1.cc"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-artistlabco-com$",
-            "renamePattern": "artistlabco.com"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-artistlabco-com-cms$",
-            "renamePattern": "artistlabco.com CMS"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-staging-artistlabco-com$",
-            "renamePattern": "artistlabco.com staging"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-staging-artistlabco-com-cms$",
-            "renamePattern": "artistlabco.com CMS staging"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^rum-offby1-cc$",
-            "renamePattern": "RUM (offby1.cc)"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^rum-artistlabco-com$",
-            "renamePattern": "RUM (artistlabco.com)"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^rum-artistlabco-com-staging$",
-            "renamePattern": "RUM (artistlabco.com staging)"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^plane-plane-(.+)$",
-            "renamePattern": "Plane $1"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^mautic-artistlabco-com-.*$",
-            "renamePattern": "Mautic"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*api@internal.*$",
-            "renamePattern": "Traefik dashboard"
-          }
-        }
-      ]
+      }
     },
     {
       "type": "timeseries",
@@ -784,8 +649,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (name, le) (label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_bucket{protocol=\"http\", exported_service=~\"httproute-.*\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"))) and on (name) (sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_count{protocol=\"http\", exported_service=~\"httproute-.*\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) >= 10)",
-          "legendFormat": "{{name}}",
+          "expr": "histogram_quantile(0.95, sum by (name, rum_tag, le) (label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_bucket{protocol=\"http\", exported_service=~\"httproute-.*\"}[$__interval]) * on (exported_service) group_left (host, rum) traefik_service:route:info, \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"host\", \"(.+)\"), \"rum_tag\", \" (RUM)\", \"rum\", \"true\"))) and on (name, rum_tag) (sum by (name, rum_tag) (label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_count{protocol=\"http\", exported_service=~\"httproute-.*\"}[$__interval]) * on (exported_service) group_left (host, rum) traefik_service:route:info, \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"host\", \"(.+)\"), \"rum_tag\", \" (RUM)\", \"rum\", \"true\")) >= 10)",
+          "legendFormat": "{{name}}{{rum_tag}}",
           "range": true,
           "instant": false,
           "editorMode": "code",
@@ -852,142 +717,7 @@
         "x": 12,
         "y": 13
       },
-      "interval": "15m",
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^monitoring-kube-prometheus-stack-grafana$",
-            "renamePattern": "Grafana"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^vault-vault-active$",
-            "renamePattern": "Vault"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^headlamp-headlamp$",
-            "renamePattern": "Headlamp"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^argocd-argocd-server$",
-            "renamePattern": "Argo CD"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^longhorn-system-longhorn-frontend$",
-            "renamePattern": "Longhorn"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^matchmark-api$",
-            "renamePattern": "Matchmark API"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^matchmark-gateway$",
-            "renamePattern": "Matchmark gateway"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^matchmark-temporal-web$",
-            "renamePattern": "Temporal UI"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^offby1-cc-offby1-cc$",
-            "renamePattern": "offby1.cc"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-artistlabco-com$",
-            "renamePattern": "artistlabco.com"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-artistlabco-com-cms$",
-            "renamePattern": "artistlabco.com CMS"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-staging-artistlabco-com$",
-            "renamePattern": "artistlabco.com staging"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-staging-artistlabco-com-cms$",
-            "renamePattern": "artistlabco.com CMS staging"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^rum-offby1-cc$",
-            "renamePattern": "RUM (offby1.cc)"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^rum-artistlabco-com$",
-            "renamePattern": "RUM (artistlabco.com)"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^rum-artistlabco-com-staging$",
-            "renamePattern": "RUM (artistlabco.com staging)"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^plane-plane-(.+)$",
-            "renamePattern": "Plane $1"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^mautic-artistlabco-com-.*$",
-            "renamePattern": "Mautic"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*api@internal.*$",
-            "renamePattern": "Traefik dashboard"
-          }
-        }
-      ]
+      "interval": "15m"
     },
     {
       "type": "timeseries",
@@ -1000,8 +730,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\"httproute-.*\", code=~\"5..\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) > 0",
-          "legendFormat": "{{name}}",
+          "expr": "sum by (name, rum_tag) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\"httproute-.*\", code=~\"5..\"}[$__interval]) * on (exported_service) group_left (host, rum) traefik_service:route:info, \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"host\", \"(.+)\"), \"rum_tag\", \" (RUM)\", \"rum\", \"true\")) > 0",
+          "legendFormat": "{{name}}{{rum_tag}}",
           "range": true,
           "instant": false,
           "editorMode": "code",
@@ -1070,142 +800,7 @@
         "x": 0,
         "y": 21
       },
-      "interval": "1h",
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^monitoring-kube-prometheus-stack-grafana$",
-            "renamePattern": "Grafana"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^vault-vault-active$",
-            "renamePattern": "Vault"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^headlamp-headlamp$",
-            "renamePattern": "Headlamp"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^argocd-argocd-server$",
-            "renamePattern": "Argo CD"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^longhorn-system-longhorn-frontend$",
-            "renamePattern": "Longhorn"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^matchmark-api$",
-            "renamePattern": "Matchmark API"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^matchmark-gateway$",
-            "renamePattern": "Matchmark gateway"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^matchmark-temporal-web$",
-            "renamePattern": "Temporal UI"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^offby1-cc-offby1-cc$",
-            "renamePattern": "offby1.cc"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-artistlabco-com$",
-            "renamePattern": "artistlabco.com"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-artistlabco-com-cms$",
-            "renamePattern": "artistlabco.com CMS"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-staging-artistlabco-com$",
-            "renamePattern": "artistlabco.com staging"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^artistlabco-com-staging-artistlabco-com-cms$",
-            "renamePattern": "artistlabco.com CMS staging"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^rum-offby1-cc$",
-            "renamePattern": "RUM (offby1.cc)"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^rum-artistlabco-com$",
-            "renamePattern": "RUM (artistlabco.com)"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^rum-artistlabco-com-staging$",
-            "renamePattern": "RUM (artistlabco.com staging)"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^plane-plane-(.+)$",
-            "renamePattern": "Plane $1"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^mautic-artistlabco-com-.*$",
-            "renamePattern": "Mautic"
-          }
-        },
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*api@internal.*$",
-            "renamePattern": "Traefik dashboard"
-          }
-        }
-      ]
+      "interval": "1h"
     }
   ],
   "refresh": "1m",
@@ -1220,29 +815,27 @@
       {
         "name": "entrypoint",
         "label": "entrypoint",
-        "type": "custom",
-        "query": "websecure,internal",
-        "options": [
-          {
-            "text": "websecure",
-            "value": "websecure",
-            "selected": true
-          },
-          {
-            "text": "internal",
-            "value": "internal",
-            "selected": false
-          }
-        ],
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(traefik_entrypoint_requests_total, entrypoint)",
+          "refId": "entrypoint"
+        },
+        "definition": "label_values(traefik_entrypoint_requests_total, entrypoint)",
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0,
+        "includeAll": true,
+        "multi": false,
         "current": {
           "text": "All",
           "value": "$__all"
         },
-        "hide": 0,
-        "includeAll": true,
-        "multi": false,
+        "options": [],
         "skipUrlSync": false,
-        "description": "websecure is the public tunnel; internal is WARP only.",
         "allValue": ".*"
       }
     ]
