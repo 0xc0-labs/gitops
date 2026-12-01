@@ -121,17 +121,19 @@ the site carries RUM) read `application:namespace:info` and
 knows](#what-prometheus-knows-of-a-route-and-of-an-application)), so a new
 application whose Namespace declares `0xc0.cc/application` and
 `0xc0.cc/environment` appears with its panels working and no change to a
-board. The Apps board has no row for the application's Cloudflare zone: the
-zone's tag is the account's, which no metric of the cluster carries, and a
-board holds no list of its own. The row comes back when that tag reaches the
-data.
+board. The Apps board's Edge row finds the application's Cloudflare zone the
+same way: the zone's tag is the account's, which no metric of the cluster
+carries, so the hidden variable `edge` asks the `cloudflare` data source for
+the account's zones and keeps those whose name is, or is a parent domain of, a
+public host of the application (`application:route_host:info`, read by the
+hidden variable `hosts`). No board holds a list of zones.
 
 ### The boards
 
 | Board | `uid` | For |
 |---|---|---|
 | Estate | `home` | The estate on one screen: a health score, the KPI strip, the map of hosts, pools and nodes, traffic from entrypoint to service, the edge, golden signals per public site, the tools behind WARP, memory by pool, the log pulse and the latest errors, pool capacity, and changes |
-| Apps | `apps` | One application, chosen with `app`: header, availability against its SLO, web vitals, traffic, top pages and devices, two releases compared, latency, errors and pods |
+| Apps | `apps` | One application, chosen with `app`: header, availability against its SLO, web vitals, traffic, top pages and devices, the site at the edge, two releases compared, latency, errors and pods |
 | Matchmark | `matchmark` | Its API, the factory worker and Temporal, and its tasks while they run |
 | Web vitals | `applications-rum` | Real-user web vitals across the sites, from Faro |
 | Traces / Overall, Traces / By service | `traces-overall`, `traces-by-service` | Spans, latency and the service map, for every service or one |
@@ -448,7 +450,7 @@ Cloudflare, whose other blocks read the cards' frames through `-- Dashboard --`.
 |---|---|
 | Estate, Edge | Requests per hour at the edge (`httpRequestsAdaptiveGroups`, every zone) against Traefik's `websecure` entrypoint, the origin; the edge's 5xx share; the top countries; what the WAF blocked (`firewallEventsAdaptive`); and each tunnel's connectors, one dot each, from the job `cloudflared` |
 | Estate, Sites up · 30 d | The share of offby1.cc's and artistlabco.com's requests over 30 days that the edge answered with a status under 500 (`httpRequests1dGroups`, unsampled), or Traefik's view of the same sites when that query returns nothing. Infinity's macros take no offset, so the first day comes from the hidden variable `edge_since` |
-| Apps, Edge | The app's hosts at the edge: requests, cache hits, 5xx and top countries. The hidden variable `edge` gives the app's zone and its public hosts, and repeats the row. An app behind WARP has none, but Grafana still draws a repeat over an empty variable once: its row, titled Edge alone by the hidden variable `edge_title`, holds one line that says it is reached over WARP only |
+| Apps, Edge | The app's zone at the edge: requests, cache hits, 5xx and top countries, kept to the app's public hosts (the hidden variable `hosts`). The hidden variable `edge` gives the zone, its tag as the value and its name as the text, from Cloudflare's own list of zones, and repeats the row. An app behind WARP has none, but Grafana still draws a repeat over an empty variable once: its row, titled Edge alone by the hidden variable `edge_title`, holds one line that says it is reached over WARP only |
 | Cloudflare | The cards, then requests by zone and by status class, countries and WAF events, every zone; the tunnels from Prometheus |
 
 Past 96 hours, a point of a chart is the hourly mean of several hours, so a
