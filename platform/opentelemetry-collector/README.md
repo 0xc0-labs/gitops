@@ -119,6 +119,22 @@ there. Loki turns only `service.name`, `k8s.namespace.name` and
 field never becomes one: everything else of Faro's is structured metadata or
 the logfmt body.
 
+## The event name in Loki
+
+The org's log line carries `event_name`, which `transform/otel_log` sets as
+the record's EventName (`log.event_name`), as the data model has it: the
+`event.name` attribute is deprecated. Loki 3.6.20 stores the trace id, span id
+and flags of a record as structured metadata, but not its EventName, so a
+record's name could not be read or filtered. No release has it
+(grafana/loki#19349, which would add it under the key `event_name`, and its
+issue #19260, were open on 2026-12-01).
+
+So the agent also keeps the name as the log attribute `event_name`, which Loki
+stores as structured metadata: `{service_name="<app>"} | event_name="<name>"`.
+It is a bridge: when a Loki release stores the EventName, remove that
+statement and the duplicate goes with it. The record keeps its EventName, and
+a record without a name is unchanged.
+
 ## No scraping here
 
 Prometheus (`platform/kube-prometheus-stack`) scrapes the ServiceMonitors,
