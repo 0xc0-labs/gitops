@@ -12,7 +12,7 @@ traces from Tempo (`platform/tempo`), and the alerts (workspace#290).
 | OTLP | Prometheus's OTLP receiver is on. The collectors' gateway (`opentelemetry-collector`) sends it the metrics it receives over OTLP, the applications'. The collectors scrape nothing: Prometheus scrapes the ServiceMonitors itself |
 | Alertmanager | Off: alerting is Grafana's (Alert rules, below) |
 | Grafana | `https://grafana.int.0xc0.cc`, WARP only; the chart's default dashboards and ours (Dashboards, below); Prometheus, Loki and Tempo (`platform/loki`, `platform/tempo`) as data sources, Tempo and Loki linked by trace ID; no persistence. The `grafana` container requests 384Mi and is limited to 1Gi |
-| node-exporter, kube-state-metrics | As the chart ships them. node-exporter tolerates the `apps` and `sandbox` pool taints, so every node reports |
+| node-exporter, kube-state-metrics | As the chart ships them. node-exporter tolerates the `apps` and `sandbox` pool taints, so every node reports. kube-state-metrics also exports each `HTTPRoute`'s hosts and the labels of the Namespaces ([What Prometheus knows](#what-prometheus-knows-of-a-route-and-of-an-application)) |
 | The operator | No admission webhooks |
 
 The CRDs are `prometheus-operator-crds`': the chart's own are off, so each CRD
@@ -242,6 +242,107 @@ One look across every board, a control room (operator, 2026-11-25).
 
 The estate map is Grafana's Canvas: each node's CPU, memory, pods and Ready
 are field-bound values, coloured by threshold, since Canvas draws no bar.
+
+## What Prometheus knows of a route and of an application
+
+The one place a board's author reads before writing a name, a filter or a
+join (operator, 2026-12-01): nothing in a dashboard is written by hand per
+service, application, site, tool, node or machine. A board asks Prometheus for
+the fact; where Prometheus cannot give it, the name stays as it arrives, or the
+panel goes.
+
+### A route
+
+kube-state-metrics reads every `HTTPRoute` through its custom resource state
+(`kube-state-metrics.customResourceState` in `values.yaml`). Its access is one
+rule beyond the chart's list and watch of CRDs: `list` and `watch` on
+`httproutes`, no Secret and no other resource.
+
+| Series | Labels | What |
+|---|---|---|
+| `kube_httproute_hostname` | `namespace`, `route`, `host`, `public` | One series per hostname of each route |
+| `kube_httproute_primary_hostname` | the same | The route's first hostname, one series per route that has one |
+
+`public` is `"true"` on a route that carries `gateway.0xc0.cc/public` and
+absent on one that does not.
+
+Traefik names a service `httproute-<namespace>-<route>-gw-…`, and neither
+that name nor its metrics carry the host. Two recording rules
+(`recording-rules.yaml`) join the two sides, so no query does:
+
+| Series | Labels | What |
+|---|---|---|
+| `traefik_service:name:info` | `exported_service`, `route_key`, `entrypoint`, `rum` | One series per Traefik service, with what its name says |
+| `traefik_service:route:info` | the same, and `route_namespace`, `route`, `host`, `public` | One series per Traefik service, with its route's host |
+
+Read a service's host by joining on Traefik's own name, from any
+`traefik_service_*` series:
+
+```promql
+traefik_service_requests_total
+  * on (exported_service) group_left (host, route_namespace, entrypoint, rum)
+  traefik_service:route:info
+```
+
+- **The key.** A namespace and a route name joined by a hyphen cannot be split
+  apart, so the rule builds the same `httproute-<namespace>-<route>` on the
+  route's side and joins there; no query splits a name.
+- **Several hosts.** `host` is the route's first hostname, so a service has
+  one host and the join cannot multiply series. The others are in
+  `kube_httproute_hostname`, and `application:route_host:info` (below) lists
+  every host of an application. Every route on Traefik's Gateway has one host
+  today, a second one being its own route (`offby1-cc-www`, a redirect).
+- **No host.** A route without hostnames inherits its listener's, which no
+  metric says, so it has no series in either `kube_httproute_` metric. Three
+  routes in `matchmark` (`claude`, `model-calls`, `tracker-mcp`) are such
+  routes, but attach to Matchmark's own Gateway, not Traefik's: Traefik has no
+  service for them. Were one on Traefik's, its service would stay in
+  `traefik_service:route:info`, without `host`, `route_namespace` and
+  `route`: a query that joins `host` finds it absent and leaves the name as it
+  arrives.
+- **RUM.** A site's browsers send their Faro lines through a rule of the
+  site's own route whose backend is the collector's Service
+  (`opentelemetry/otel-gateway`). `rum` is `"true"` on a Traefik service whose
+  backend is that Service, whichever the site and whichever the rule's
+  position in its route, and absent on every other: select it with
+  `rum="true"`, leave it out with `rum!="true"`. The rule lives in
+  `traefik_service:name:info`, once.
+- **Entrypoint.** `entrypoint` is `websecure`, `internal` or `web`, read from
+  the service's name.
+
+### An application
+
+An application is a namespace whose manifest carries `0xc0.cc/pool: apps`,
+the label that places its pods (`platform/admission-policies`). What a board
+needs of it comes from labels its Namespace declares, which kube-state-metrics
+exports as `kube_namespace_labels` (`metricLabelsAllowlist` in `values.yaml`),
+and from its routes:
+
+| Fact | Where it comes from | Series |
+|---|---|---|
+| Which namespaces are applications | The Namespace's label `0xc0.cc/pool: apps`, already there | `application:namespace:info` |
+| Its name, shared by its environments (`artistlabco-com` for both its namespaces) | The Namespace's label `0xc0.cc/application`, added to each application's Namespace manifest | `application` on `application:namespace:info` |
+| Its environment, `prod` or `staging` | The Namespace's label `0xc0.cc/environment`, added the same way | `environment` on `application:namespace:info` |
+| The names its browser signals and its traces carry | Each application's own settings (`OTEL_SERVICE_NAME`, Faro's app name, the collector's allowlist), which follow one rule: the application's name, or that name and a component after a hyphen (`artistlabco-com`, `artistlabco-com-cms`, `matchmark-api`) | `signal_names` on `application:namespace:info`, the regex of that rule: `service_name=~"<signal_names>"` |
+| Its public hosts | Its routes' hostnames, those with `public="true"` | `application:route_host:info` |
+
+`application:namespace:info` has the labels `namespace`, `application`,
+`environment` and `signal_names`; `application:route_host:info` has
+`namespace`, `application`, `environment`, `route`, `host` and `public`, one
+series per hostname. `application` and `environment` are absent on a
+namespace that does not declare them. A new application's Namespace declares
+both, and names its signals by the rule.
+
+What Prometheus does not know:
+
+- A component that brings its own service name, and keeps it (RustFS and
+  Temporal in `matchmark`), does not match `signal_names`. The rule describes
+  the application's own signals.
+- The Cloudflare zone of a host. It is the account's, not the cluster's: the
+  zone's tag is in [Cloudflare](#what-the-zones-expose).
+- `signal_names` is a rule, not a reading of the signals: an application that
+  names its service otherwise is not found, and nothing here fails when one
+  does.
 
 ## Cloudflare
 

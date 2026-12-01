@@ -1,0 +1,95 @@
+# What a dashboard needs to name a route and an application, joined once here
+# so that no board holds a list (README, What Prometheus knows of a route and
+# of an application).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: routes-and-applications
+  namespace: monitoring
+spec:
+  groups:
+    # Rules of a group run in order, so each reads the one above it.
+    - name: routes-and-applications
+      rules:
+        # One series per Traefik service, 1 while it exists, with what its
+        # name says. Traefik names a route's service
+        # `httproute-<namespace>-<route>-gw-…-ep-<entrypoint>-<rule>-<hash>-svc-…`.
+        #
+        # RUM is the rule of the backend: a service whose backend is the
+        # collector's Service (`opentelemetry/otel-gateway`) carries the
+        # browsers' Faro lines, whatever the site and whatever the rule's
+        # position in its route. `rum` is "true" there and absent elsewhere.
+        - record: traefik_service:name:info
+          expr: |
+            group by (exported_service, route_key, entrypoint, rum) (
+              label_replace(
+                label_replace(
+                  label_replace(
+                    traefik_service_requests_total,
+                    "route_key", "$1", "exported_service", "(httproute-.+?)-gw-.+"),
+                  "entrypoint", "$1", "exported_service", ".+-ep-(.+?)-[0-9]+-[0-9a-f]+-svc-.+"),
+                "rum", "true", "exported_service", ".+-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway")
+            )
+
+        # The one series a query joins by, from a Traefik service to its host:
+        # `* on (exported_service) group_left (host, ...)` on any
+        # traefik_service_* series. A namespace and a route name joined by a
+        # hyphen cannot be split apart, so the key the service's name carries
+        # (`route_key`) is built the same way on the route's side, and the two
+        # meet there. `host` is the route's first hostname.
+        #
+        # A route with no hostname is the second half: its service is kept
+        # without `host`, `route_namespace` and `route`.
+        - record: traefik_service:route:info
+          expr: |
+            (
+              traefik_service:name:info
+              * on (route_key) group_left (route_namespace, route, host, public)
+              group by (route_key, route_namespace, route, host, public) (
+                label_replace(
+                  label_join(
+                    label_replace(kube_httproute_primary_hostname, "kind", "httproute", "", ""),
+                    "route_key", "-", "kind", "namespace", "route"),
+                  "route_namespace", "$1", "namespace", "(.+)")
+              )
+            )
+            or
+            (
+              traefik_service:name:info
+              unless on (route_key)
+              label_join(
+                label_replace(kube_httproute_primary_hostname, "kind", "httproute", "", ""),
+                "route_key", "-", "kind", "namespace", "route")
+            )
+
+        # One series per application namespace: the Namespace's own labels
+        # (its manifest declares them), under the names a query reads.
+        # `application` and `environment` are absent where the Namespace does
+        # not declare them.
+        #
+        # `signal_names` is the regex that matches the `service.name` of the
+        # application's browser signals (Faro) and traces: the application's
+        # name, or that name and a component after a hyphen (`artistlabco-com`,
+        # `artistlabco-com-cms`, `matchmark-api`). Each application's own
+        # manifests set the name; this is the rule they follow, written once.
+        - record: application:namespace:info
+          expr: |
+            group by (namespace, application, environment, signal_names) (
+              label_replace(
+                label_replace(
+                  label_replace(
+                    kube_namespace_labels{label_0xc0_cc_pool="apps"},
+                    "application", "$1", "label_0xc0_cc_application", "(.+)"),
+                  "environment", "$1", "label_0xc0_cc_environment", "(.+)"),
+                "signal_names", "${1}(-.+)?", "label_0xc0_cc_application", "(.+)")
+            )
+
+        # Every host of every route in an application's namespace, public or
+        # not (`public` is "true" or absent), with the application's facts.
+        - record: application:route_host:info
+          expr: |
+            group by (namespace, application, environment, route, host, public) (
+              group by (namespace, route, host, public) (kube_httproute_hostname)
+              * on (namespace) group_left (application, environment)
+              application:namespace:info
+            )

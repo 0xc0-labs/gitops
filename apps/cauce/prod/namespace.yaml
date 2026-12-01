@@ -4,6 +4,8 @@ metadata:
   name: cauce
   labels:
     0xc0.cc/pool: apps
+    0xc0.cc/application: cauce
+    0xc0.cc/environment: prod
     pod-security.kubernetes.io/enforce: restricted
     gateway.0xc0.cc/web: "true"
     vault.0xc0.cc/apps: "true"

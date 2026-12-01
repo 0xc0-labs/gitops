@@ -281,9 +281,56 @@ kube-state-metrics:
   # Not the chart's own wildcard: it would let the pool taints through.
   tolerations: []
   # The node pool as kube_node_labels{label_0xc0_cc_pool}, which the
-  # dashboards group nodes, pods and capacity by.
+  # dashboards group nodes, pods and capacity by; and what an application's
+  # Namespace declares of itself, as kube_namespace_labels (README, What
+  # Prometheus knows of an application).
   metricLabelsAllowlist:
     - nodes=[0xc0.cc/pool]
+    - namespaces=[0xc0.cc/pool,0xc0.cc/application,0xc0.cc/environment]
+  # Each HTTPRoute's hosts (README, What Prometheus knows of a route). The
+  # chart adds the list and watch of customresourcedefinitions that this takes;
+  # the one rule below is the only other access, and reads no Secret.
+  rbac:
+    extraRules:
+      - apiGroups: [gateway.networking.k8s.io]
+        resources: [httproutes]
+        verbs: [list, watch]
+  customResourceState:
+    enabled: true
+    config:
+      kind: CustomResourceStateMetrics
+      spec:
+        resources:
+          - groupVersionKind:
+              group: gateway.networking.k8s.io
+              version: v1
+              kind: HTTPRoute
+            metricNamePrefix: kube_httproute
+            # On every metric below. `public` is absent from a route that does
+            # not carry the annotation.
+            labelsFromPath:
+              namespace: [metadata, namespace]
+              route: [metadata, name]
+              public: [metadata, annotations, gateway.0xc0.cc/public]
+            metrics:
+              - name: hostname
+                help: Each hostname of the route, one series per hostname.
+                each:
+                  type: Info
+                  info:
+                    path: [spec, hostnames]
+                    labelsFromPath:
+                      host: []
+              # The first hostname alone: the one series per route that a join
+              # needs. A route with no hostnames has none.
+              - name: primary_hostname
+                help: The first hostname of the route.
+                each:
+                  type: Info
+                  info:
+                    path: [spec, hostnames, "0"]
+                    labelsFromPath:
+                      host: []
   resources:
     requests:
       cpu: 10m
