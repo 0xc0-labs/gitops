@@ -209,8 +209,9 @@ One look across every board, a control room (operator, 2026-11-25).
 - **Annotations**, on every board, off by default with their toggles at the
   top: `Argo CD syncs`, one point per sync, an increase of
   `argocd_app_sync_total`; `Releases`, one point where a new image tag of
-  ours first appears in an application's namespace, from
-  `kube_pod_container_info`, which is also how a promotion shows. Estate
+  ours first appears in an application's namespace (`application:namespace:info`,
+  [An application](#an-application)), from `kube_pod_container_info`, which is
+  also how a promotion shows. Estate
   lists both in its Changes table. OpenTofu applies leave no metric.
 
 ### Sources
@@ -284,6 +285,9 @@ traefik_service_requests_total
   traefik_service:route:info
 ```
 
+- **The Traefik board** names a service by that join, with the host as its
+  name and ` (RUM)` after it for a site's Faro route; a service with no host
+  keeps the name Traefik gives it.
 - **The key.** A namespace and a route name joined by a hyphen cannot be split
   apart, so the rule builds the same `httproute-<namespace>-<route>` on the
   route's side and joins there; no query splits a name.
@@ -379,20 +383,19 @@ filter on `datetime_geq` and `datetime_lt`, in ISO 8601: Infinity fills them
 from the dashboard's range with `${__timeFrom:date:iso}` and
 `${__timeTo:date:iso}`. Queries go to `viewer.zones(filter: {zoneTag: …})`.
 
-The zones' tags, which are not secret:
-
-| Zone | Tag |
-|---|---|
-| 0xc0.cc | `068d993d1c3f23e994211457c96476f8` |
-| artistlabco.com | `bf3d282f1920e41701c27cc5be3da43e` |
-| asrtistlabco.com | `60a42fad95616837c4f586ccd932e6ba` |
-| matchmark.dev | `6fd27750f9a3be154e18dba1774ddf00` |
-| offby1.cc | `2e5c4ce565da7cd5ba3e9d3588fe576c` |
-| sergioaten.cloud | `35b6a78fcef59563a54825ff503f0a27` |
+A board holds no list of zones. The hidden variable `zones` asks Cloudflare's
+REST API for the account's zones (`GET /zones`, Zone Read, 50 to a page): a
+zone's tag is its value, its name its text, and every GraphQL query filters
+with `zoneTag_in: ${zones:json}`. GraphQL answers carry the tag alone, so the
+Cloudflare board reads the same list in a query of its own (`Z`) and its
+Business Charts code puts each zone's name on its rows; a tag with no name
+stays a tag. A zone that is added shows up with no change to a board. A
+zone's colour is its place among the zones' names, from a palette of eight
+that then repeats.
 
 ### An example query
 
-Requests by status for one zone over the dashboard's range. In a panel: data
+Requests by status for the zones the `zones` variable holds, over the dashboard's range. In a panel: data
 source `cloudflare`, type GraphQL, method POST, parser Backend (JSONata),
 format Table, root selector `data.viewer.zones.httpRequestsAdaptiveGroups`,
 columns `dimensions.edgeResponseStatus` (number) and `count` (number):
@@ -400,7 +403,7 @@ columns `dimensions.edgeResponseStatus` (number) and `count` (number):
 ```graphql
 query {
   viewer {
-    zones(filter: {zoneTag: "2e5c4ce565da7cd5ba3e9d3588fe576c"}) {
+    zones(filter: {zoneTag_in: ${zones:json}}) {
       httpRequestsAdaptiveGroups(
         limit: 100
         filter: {datetime_geq: "${__timeFrom:date:iso}", datetime_lt: "${__timeTo:date:iso}"}
