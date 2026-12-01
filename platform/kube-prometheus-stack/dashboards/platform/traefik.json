@@ -132,7 +132,7 @@
     {
       "type": "volkovlabs-echarts-panel",
       "title": "",
-      "description": "At the entrypoints chosen above, over the range. A p95 needs 20 requests in the range, or it reads —.",
+      "description": "At the entrypoints chosen above, over the range. Long-lived connections (websockets, streams) are left out of every figure. A p95 needs 20 requests in the range, or it reads —.",
       "transparent": true,
       "id": 1,
       "gridPos": {
@@ -153,7 +153,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(increase(traefik_entrypoint_requests_total{entrypoint=~\"$entrypoint\"}[$__range]))",
+          "expr": "sum(increase(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=~\"$entrypoint\"}[$__range]))",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -164,7 +164,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "sum(increase(traefik_entrypoint_requests_total{entrypoint=~\"$entrypoint\"}[$__interval]))",
+          "expr": "sum(increase(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=~\"$entrypoint\"}[$__interval]))",
           "editorMode": "code",
           "range": true,
           "instant": false
@@ -175,7 +175,7 @@
             "uid": "prometheus"
           },
           "refId": "C",
-          "expr": "sum(increase(traefik_entrypoint_requests_total{entrypoint=~\"$entrypoint\", code=~\"5..\"}[$__range])) or vector(0)",
+          "expr": "sum(increase(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=~\"$entrypoint\", code=~\"5..\"}[$__range])) or vector(0)",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -186,7 +186,7 @@
             "uid": "prometheus"
           },
           "refId": "D",
-          "expr": "sum(increase(traefik_entrypoint_requests_total{entrypoint=~\"$entrypoint\", code=~\"4..\"}[$__range])) or vector(0)",
+          "expr": "sum(increase(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=~\"$entrypoint\", code=~\"4..\"}[$__range])) or vector(0)",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -197,7 +197,7 @@
             "uid": "prometheus"
           },
           "refId": "E",
-          "expr": "histogram_quantile(0.95, sum by (le) (increase(traefik_entrypoint_request_duration_seconds_bucket{entrypoint=~\"$entrypoint\"}[$__range]))) and on () (sum(increase(traefik_entrypoint_request_duration_seconds_count{entrypoint=~\"$entrypoint\"}[$__range])) >= 20)",
+          "expr": "histogram_quantile(0.95, sum by (le) (increase(traefik_entrypoint_request_duration_seconds_bucket{protocol=\"http\", entrypoint=~\"$entrypoint\"}[$__range]))) and on () (sum(increase(traefik_entrypoint_request_duration_seconds_count{protocol=\"http\", entrypoint=~\"$entrypoint\"}[$__range])) >= 20)",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -208,7 +208,7 @@
             "uid": "prometheus"
           },
           "refId": "F",
-          "expr": "count(sum by (exported_service) (increase(traefik_service_requests_total[$__range])) > 0) or vector(0)",
+          "expr": "count(sum by (exported_service) (increase(traefik_service_requests_total{protocol=\"http\"}[$__range])) > 0) or vector(0)",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -275,7 +275,7 @@
     {
       "type": "timeseries",
       "title": "Requests by entrypoint",
-      "description": "websecure (public tunnel) and internal (WARP).",
+      "description": "websecure (public tunnel) and internal (WARP). Long-lived connections (websockets, streams) are left out of every request count.",
       "transparent": true,
       "targets": [
         {
@@ -283,7 +283,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum by (entrypoint) (rate(traefik_entrypoint_requests_total{entrypoint=~\"$entrypoint\"}[$__rate_interval]))) * 3600",
+          "expr": "(sum by (entrypoint) (rate(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=~\"$entrypoint\"}[$__rate_interval]))) * 3600",
           "legendFormat": "{{entrypoint}}",
           "range": true,
           "instant": false,
@@ -388,7 +388,7 @@
     {
       "type": "timeseries",
       "title": "Answers by code",
-      "description": "Answers per hour by class, from the same counter as the cards (traefik_entrypoint_requests_total).",
+      "description": "Answers per hour by class, from the same counter as the cards (traefik_entrypoint_requests_total). Long-lived connections (websockets, streams) are left out of every request count.",
       "transparent": true,
       "targets": [
         {
@@ -396,7 +396,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (class) (label_replace(rate(traefik_entrypoint_requests_total{entrypoint=~\"$entrypoint\", code=~\"[1-5]..\"}[$__rate_interval]), \"class\", \"$1\", \"code\", \"([1-5]).*\")) * 3600",
+          "expr": "sum by (class) (label_replace(rate(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=~\"$entrypoint\", code=~\"[1-5]..\"}[$__rate_interval]), \"class\", \"$1\", \"code\", \"([1-5]).*\")) * 3600",
           "legendFormat": "{{class}}xx",
           "range": true,
           "instant": false,
@@ -559,7 +559,7 @@
     {
       "type": "timeseries",
       "title": "Requests by service",
-      "description": "The ten busiest backends, requests per hour.",
+      "description": "The ten busiest backends, requests per hour. Long-lived connections (websockets, streams) are left out of every request count.",
       "transparent": true,
       "targets": [
         {
@@ -567,7 +567,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(topk(10, sum by (name) (label_replace(label_replace(label_replace(rate(traefik_service_requests_total{exported_service=~\"httproute-.*\"}[$__rate_interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"))) * 3600)",
+          "expr": "(topk(10, sum by (name) (label_replace(label_replace(label_replace(rate(traefik_service_requests_total{protocol=\"http\", exported_service=~\"httproute-.*\"}[$__rate_interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"))) * 3600)",
           "legendFormat": "{{name}}",
           "range": true,
           "instant": false,
@@ -776,7 +776,7 @@
     {
       "type": "timeseries",
       "title": "p95 by service",
-      "description": "95th percentile per backend, each 15 minutes or longer, only where 10 requests or more fell in it.",
+      "description": "95th percentile per backend, each 15 minutes or longer, only where 10 requests or more fell in it. Long-lived connections (websockets, streams) are left out of every request count.",
       "transparent": true,
       "targets": [
         {
@@ -784,7 +784,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (name, le) (label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_bucket{exported_service=~\"httproute-.*\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"))) and on (name) (sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_count{exported_service=~\"httproute-.*\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) >= 10)",
+          "expr": "histogram_quantile(0.95, sum by (name, le) (label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_bucket{protocol=\"http\", exported_service=~\"httproute-.*\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"))) and on (name) (sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_count{protocol=\"http\", exported_service=~\"httproute-.*\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) >= 10)",
           "legendFormat": "{{name}}",
           "range": true,
           "instant": false,
@@ -992,7 +992,7 @@
     {
       "type": "timeseries",
       "title": "5xx by service",
-      "description": "5xx answers per backend each hour.",
+      "description": "5xx answers per backend each hour. Long-lived connections (websockets, streams) are left out of every request count.",
       "transparent": true,
       "targets": [
         {
@@ -1000,7 +1000,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{exported_service=~\"httproute-.*\", code=~\"5..\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) > 0",
+          "expr": "sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\"httproute-.*\", code=~\"5..\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) > 0",
           "legendFormat": "{{name}}",
           "range": true,
           "instant": false,

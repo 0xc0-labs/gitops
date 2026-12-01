@@ -369,7 +369,7 @@
     {
       "type": "volkovlabs-echarts-panel",
       "title": "",
-      "description": "Public is the websecure entrypoint, the public tunnel; WARP's tools are counted apart, under Behind WARP. Totals over the range. p95 needs 20 requests in the range, or it reads —. Sites up: the share of offby1.cc's and artistlabco.com's requests over 30 days that the edge answered with a status under 500, a 5xx or no answer being down, from Cloudflare's daily groups for both zones (README, Cloudflare); without them, Traefik's view of the same sites.",
+      "description": "Public is the websecure entrypoint, the public tunnel; WARP's tools are counted apart, under Behind WARP. Totals over the range; long-lived connections (websockets, streams) are left out of every request count. p95 needs 20 requests in the range, or it reads —. Sites up: the share of offby1.cc's and artistlabco.com's requests over 30 days that the edge answered with a status under 500, a 5xx or no answer being down, from Cloudflare's daily groups for both zones (README, Cloudflare); without them, Traefik's view of the same sites.",
       "transparent": true,
       "id": 2,
       "gridPos": {
@@ -390,7 +390,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(increase(traefik_entrypoint_requests_total{entrypoint=\"websecure\"}[$__range]))",
+          "expr": "sum(increase(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=\"websecure\"}[$__range]))",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -401,7 +401,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "sum(increase(traefik_entrypoint_requests_total{entrypoint=\"websecure\"}[$__interval]))",
+          "expr": "sum(increase(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=\"websecure\"}[$__interval]))",
           "editorMode": "code",
           "range": true,
           "instant": false
@@ -412,7 +412,7 @@
             "uid": "prometheus"
           },
           "refId": "C",
-          "expr": "sum(increase(traefik_entrypoint_requests_total{entrypoint=\"websecure\", code=~\"5..\"}[$__range])) or vector(0)",
+          "expr": "sum(increase(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=\"websecure\", code=~\"5..\"}[$__range])) or vector(0)",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -423,7 +423,7 @@
             "uid": "prometheus"
           },
           "refId": "D",
-          "expr": "histogram_quantile(0.95, sum by (le) (increase(traefik_entrypoint_request_duration_seconds_bucket{entrypoint=\"websecure\"}[$__range]))) and on () (sum(increase(traefik_entrypoint_request_duration_seconds_count{entrypoint=\"websecure\"}[$__range])) >= 20)",
+          "expr": "histogram_quantile(0.95, sum by (le) (increase(traefik_entrypoint_request_duration_seconds_bucket{protocol=\"http\", entrypoint=\"websecure\"}[$__range]))) and on () (sum(increase(traefik_entrypoint_request_duration_seconds_count{protocol=\"http\", entrypoint=\"websecure\"}[$__range])) >= 20)",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -434,7 +434,7 @@
             "uid": "prometheus"
           },
           "refId": "E",
-          "expr": "1 - (sum(increase(traefik_service_requests_total{exported_service=~\"httproute-(offby1-cc|artistlabco-com)-.*\", exported_service!~\".*otel-gateway.*\", code=~\"5..\"}[30d])) or vector(0)) / sum(increase(traefik_service_requests_total{exported_service=~\"httproute-(offby1-cc|artistlabco-com)-.*\", exported_service!~\".*otel-gateway.*\"}[30d]))",
+          "expr": "1 - (sum(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\"httproute-(offby1-cc|artistlabco-com)-.*\", exported_service!~\".*otel-gateway.*\", code=~\"5..\"}[30d])) or vector(0)) / sum(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\"httproute-(offby1-cc|artistlabco-com)-.*\", exported_service!~\".*otel-gateway.*\"}[30d]))",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -3771,7 +3771,7 @@
     {
       "type": "volkovlabs-echarts-panel",
       "title": "Traffic",
-      "description": "Requests over the range, from where they came in to the backend that answered. Public (blue) is the public tunnel, Traefik's websecure entrypoint; WARP (amber) is the internal entrypoint, reached over WARP only. Six backends per entry, the rest summed as other.",
+      "description": "Requests over the range, from where they came in to the backend that answered. Public (blue) is the public tunnel, Traefik's websecure entrypoint; WARP (amber) is the internal entrypoint, reached over WARP only. Six backends per entry, the rest summed as other. Long-lived connections (websockets, streams) are left out of every request count.",
       "transparent": true,
       "targets": [
         {
@@ -3780,7 +3780,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum by (entrypoint, name) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"entrypoint\", \"$1\", \"exported_service\", \".*-ep-(websecure|internal|web)-.*\")) > 0",
+          "expr": "sum by (entrypoint, name) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"entrypoint\", \"$1\", \"exported_service\", \".*-ep-(websecure|internal|web)-.*\")) > 0",
           "editorMode": "code",
           "range": false,
           "instant": true,
@@ -3846,7 +3846,7 @@
     {
       "type": "volkovlabs-echarts-panel",
       "title": "Edge",
-      "description": "Cloudflare's edge, every zone (README, Cloudflare; the Adaptive datasets are sampled). Requests per hour: what reached the edge against what reached the origin, Traefik's websecure entrypoint; the gap is what the edge answered itself (cache, redirects, blocks), and what came over WARP to a public name counts at the origin alone. 5xx at the edge: answers of 500 or more, the origin's and Cloudflare's own. WAF blocked: firewall events that blocked or challenged the request. Top countries: shares of every request. Tunnels: each cloudflared connector's connections to the edge, of four, and whether its target answers.",
+      "description": "Cloudflare's edge, every zone (README, Cloudflare; the Adaptive datasets are sampled). Requests per hour: what reached the edge against what reached the origin, Traefik's websecure entrypoint, long-lived connections (websockets, streams) left out; the gap is what the edge answered itself (cache, redirects, blocks), and what came over WARP to a public name counts at the origin alone. 5xx at the edge: answers of 500 or more, the origin's and Cloudflare's own. WAF blocked: firewall events that blocked or challenged the request. Top countries: shares of every request. Tunnels: each cloudflared connector's connections to the edge, of four, and whether its target answers.",
       "transparent": true,
       "id": 21,
       "gridPos": {
@@ -3957,7 +3957,7 @@
             "uid": "prometheus"
           },
           "refId": "O",
-          "expr": "sum(increase(traefik_entrypoint_requests_total{entrypoint=\"websecure\"}[1h]))",
+          "expr": "sum(increase(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=\"websecure\"}[1h]))",
           "editorMode": "code",
           "instant": false,
           "range": true,
@@ -3970,7 +3970,7 @@
             "uid": "prometheus"
           },
           "refId": "OT",
-          "expr": "sum(increase(traefik_entrypoint_requests_total{entrypoint=\"websecure\"}[$__range]))",
+          "expr": "sum(increase(traefik_entrypoint_requests_total{protocol=\"http\", entrypoint=\"websecure\"}[$__range]))",
           "editorMode": "code",
           "instant": true,
           "range": false,
@@ -4012,7 +4012,7 @@
     {
       "type": "table",
       "title": "Public sites · golden signals",
-      "description": "Every backend behind the public tunnel (websecure) that served requests in the range: requests, the share that were 5xx, p95 latency (— under 20 requests), and requests over time. The name opens its App board.",
+      "description": "Every backend behind the public tunnel (websecure) that served requests in the range: requests, the share that were 5xx, p95 latency (— under 20 requests), and requests over time. Long-lived connections (websockets, streams) are left out of every request count. The name opens its App board.",
       "transparent": true,
       "targets": [
         {
@@ -4021,7 +4021,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\")) > 0",
+          "expr": "sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\")) > 0",
           "editorMode": "code",
           "range": false,
           "instant": true,
@@ -4033,7 +4033,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "(sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{exported_service=~\".*-ep-websecure-.*\", code=~\"5..\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\")) or sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\")) * 0) / sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\"))",
+          "expr": "(sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\".*-ep-websecure-.*\", code=~\"5..\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\")) or sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\")) * 0) / sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\"))",
           "editorMode": "code",
           "range": false,
           "instant": true,
@@ -4045,7 +4045,7 @@
             "uid": "prometheus"
           },
           "refId": "C",
-          "expr": "histogram_quantile(0.95, sum by (name, app, le) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_bucket{exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\"))) and on (name, app) (sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_count{exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\")) >= 20)",
+          "expr": "histogram_quantile(0.95, sum by (name, app, le) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_bucket{protocol=\"http\", exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\"))) and on (name, app) (sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_request_duration_seconds_count{protocol=\"http\", exported_service=~\".*-ep-websecure-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\")) >= 20)",
           "editorMode": "code",
           "range": false,
           "instant": true,
@@ -4057,7 +4057,7 @@
             "uid": "prometheus"
           },
           "refId": "D",
-          "expr": "sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{exported_service=~\".*-ep-websecure-.*\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\"))",
+          "expr": "sum by (name, app) (label_replace(label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\".*-ep-websecure-.*\"}[$__interval]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\"), \"app\", \"$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|mautic-artistlabco-com|plane|matchmark|cauce)-.*\"))",
           "editorMode": "code",
           "range": true,
           "instant": false
@@ -4535,7 +4535,7 @@
     {
       "type": "table",
       "title": "Behind WARP · tools",
-      "description": "Traefik's internal entrypoint, reached over WARP only: the portals and admin tools. Requests over the range and how many were 5xx. Much of it is these boards polling.",
+      "description": "Traefik's internal entrypoint, reached over WARP only: the portals and admin tools. Requests over the range and how many were 5xx; long-lived connections (websockets, streams) are left out. Much of it is these boards polling.",
       "transparent": true,
       "targets": [
         {
@@ -4544,7 +4544,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{exported_service=~\".*-ep-internal-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) > 0",
+          "expr": "sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\".*-ep-internal-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) > 0",
           "editorMode": "code",
           "range": false,
           "instant": true,
@@ -4556,7 +4556,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{exported_service=~\".*-ep-internal-.*\", code=~\"5..\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) or sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{exported_service=~\".*-ep-internal-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) * 0",
+          "expr": "sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\".*-ep-internal-.*\", code=~\"5..\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) or sum by (name) (label_replace(label_replace(label_replace(increase(traefik_service_requests_total{protocol=\"http\", exported_service=~\".*-ep-internal-.*\"}[$__range]), \"name\", \"$1\", \"exported_service\", \"(.*)\"), \"name\", \"$1\", \"exported_service\", \".*-svc-(.+)-[0-9]+@kubernetesgateway\"), \"name\", \"rum-$1\", \"exported_service\", \"httproute-(offby1-cc|artistlabco-com-staging|artistlabco-com|cauce)-.*-svc-opentelemetry-otel-gateway-[0-9]+@kubernetesgateway\")) * 0",
           "editorMode": "code",
           "range": false,
           "instant": true,
