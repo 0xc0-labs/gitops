@@ -4,6 +4,8 @@ metadata:
   name: matchmark-sandboxes
   labels:
     0xc0.cc/pool: apps
+    0xc0.cc/application: matchmark-sandboxes
+    0xc0.cc/environment: prod
     pod-security.kubernetes.io/enforce: restricted
   # No pruning: deleting it deletes everything in it.
   annotations:

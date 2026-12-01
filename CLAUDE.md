@@ -30,6 +30,10 @@ What runs in the Kubernetes cluster, as manifests ArgoCD applies.
   its volumes, each in its own manifest, never through `commonAnnotations`:
   that reaches its generated ConfigMaps too, and every change would leave the
   old one behind.
+- An application's Namespace manifest also declares `0xc0.cc/application`
+  (its name, shared by its environments) and `0xc0.cc/environment` (`prod` or
+  `staging`): Prometheus reads them, so no dashboard lists applications
+  ([`platform/kube-prometheus-stack/README.md`][prometheus-knows]).
 - Placement is by node pool (`0xc0.cc/pool`). An application's Namespace
   manifest carries the label `0xc0.cc/pool: apps`, and the policies in
   [`platform/admission-policies/`][admission-policies] place its pods on
@@ -162,3 +166,4 @@ git ignores: nothing is vendored.
 
 [design-delivery]: https://github.com/0xc0-labs/workspace/blob/main/docs/design/delivery.md
 [admission-policies]: platform/admission-policies/README.md
+[prometheus-knows]: platform/kube-prometheus-stack/README.md#what-prometheus-knows-of-a-route-and-of-an-application

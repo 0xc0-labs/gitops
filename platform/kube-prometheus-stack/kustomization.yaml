@@ -23,6 +23,7 @@ resources:
   - vault-secrets.yaml
   - httproute.yaml
   - scrape-configs.yaml
+  - recording-rules.yaml
 # No pruning: it holds data.
 commonAnnotations:
   argocd.argoproj.io/sync-options: Prune=false

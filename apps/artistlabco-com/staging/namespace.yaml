@@ -6,6 +6,8 @@ metadata:
   name: artistlabco-com-staging
   labels:
     0xc0.cc/pool: apps
+    0xc0.cc/application: artistlabco-com
+    0xc0.cc/environment: staging
     pod-security.kubernetes.io/enforce: restricted
     gateway.0xc0.cc/internal: "true"
     gateway.0xc0.cc/web: "true"
