@@ -33,6 +33,9 @@ loki:
   limits_config:
     retention_period: 720h
     allow_structured_metadata: true
+    # A panel over 7 days is 7 sub-queries, not the chart's 672 at 15m: with
+    # two queriers' worth of slots the queue was the whole latency (#817).
+    split_queries_by_interval: 24h
     # Three labels, so the streams stay in the hundreds; every other resource
     # attribute is structured metadata, still searchable.
     otlp_config:
@@ -57,7 +60,19 @@ loki:
   ingester:
     chunk_encoding: snappy
   querier:
-    max_concurrent: 2
+    max_concurrent: 4
+  # Results cached in the binary, so a dashboard refresh asks only for what is
+  # new. 128 MB is 6% of the 2Gi limit and 7% of GOMEMLIMIT, inside the 375 MiB
+  # between GOMEMLIMIT and the largest working set seen (1365 MiB, #701).
+  query_range:
+    align_queries_with_step: true
+    cache_results: true
+    results_cache:
+      cache:
+        embedded_cache:
+          enabled: true
+          max_size_mb: 128
+          ttl: 1h
   pattern_ingester:
     enabled: false
 
