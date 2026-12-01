@@ -118,7 +118,7 @@ traces, the edge's analytics and the browsers' measurements are untouched.
 
 | Board | `uid` | For |
 |---|---|---|
-| Estate | `home` | The estate on one screen: a health score, the KPI strip, the map of hosts, pools and nodes, traffic from entrypoint to service, the edge, golden signals per public site, the tools behind WARP, memory by pool, the log pulse and the latest errors, pool capacity, and changes |
+| Estate | `home` | The estate on one screen: a health score, the KPI strip, the map of pools and nodes, traffic from entrypoint to service, the edge, golden signals per public site, the tools behind WARP, memory by pool, the log pulse and the latest errors, pool capacity, and changes |
 | Apps | `apps` | One application, chosen with `app`: header, availability against its SLO, web vitals, traffic, top pages and devices, the site at the edge, two releases compared, latency, errors and pods |
 | Matchmark | `matchmark` | Its API, the factory worker and Temporal, and its tasks while they run |
 | Web vitals | `applications-rum` | Real-user web vitals across the sites, from Faro |
@@ -195,10 +195,13 @@ One look across every board, a control room (operator, 2026-11-25).
   without data are left out, and a gap stays a gap (`spanNulls` off, lines
   linear or stepped, never smoothed).
 - **Names.** A Traefik backend is a short key server side, its Service as
-  `<namespace>-<service>` or `rum-<site>` for a site's Faro route, and its
-  readable name comes from one list (`DISPLAY`): value mappings on a table,
-  rename transformations on a chart, a lookup in Business Charts' code. A
-  Tempo value comes back quoted: a rename takes the quotes off.
+  `<namespace>-<service>` or `rum-<site>` for a site's Faro route. Estate
+  names a service by its host, read from the metrics ([What Prometheus knows
+  of a route](#a-route)): a site's RUM rule is `RUM (<host>)`, and a service
+  without a host keeps the name Traefik gives it. A board not yet moved to
+  that keeps one list of readable names (`DISPLAY`): value mappings on a
+  table, rename transformations on a chart, a lookup in Business Charts'
+  code. A Tempo value comes back quoted: a rename takes the quotes off.
 - **Public and WARP apart.** Estate's cards count `websecure` alone; what
   reaches the `internal` entrypoint has its own block.
 - **Layout.** A KPI strip first, then the blocks that matter most, above the
@@ -222,7 +225,7 @@ One look across every board, a control room (operator, 2026-11-25).
 | Node CPU and memory | node-exporter, named by `node_uname_info`'s `nodename` |
 | Workloads, requests and use | A pod's workload from `kube_pod_owner`, through `kube_replicaset_owner` for a Deployment; `kube_pod_container_resource_requests` and `…_limits`; cAdvisor's `container_cpu_usage_seconds_total`, `container_memory_working_set_bytes` and `container_cpu_cfs_*` (only where a CPU limit is set) |
 | OOM kills | A change of `kube_pod_container_status_restarts_total` while `kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}` holds |
-| Traffic, golden signals, availability | Traefik's `traefik_entrypoint_*` and `traefik_service_*`. A service is the part of `exported_service` after `-svc-`; an application is the namespace after `httproute-` |
+| Traffic, golden signals, availability | Traefik's `traefik_entrypoint_*` and `traefik_service_*`. Estate joins each service to its route's host and namespace (`traefik_service:route:info`); the other boards read a service as the part of `exported_service` after `-svc-`, and an application as the namespace after `httproute-` |
 | Service maps, calls between services | The collectors' `servicegraph` connector (`traces_service_graph_*`). Peers known only by a pod IP, or `unknown`, are Traefik's backends that send no spans: the panels leave them out |
 | Versions | The image tag in `kube_pod_container_info`'s `image_spec`, `service.version` on spans, `app_version` on Faro's lines |
 | Web vitals, pages, devices, browser exceptions | Faro's lines in Loki: `kind` (structured metadata) tells them from the container logs; one vital per `type=web-vitals` line, `value_<vital>`; the orchestrator's probes (`app_environment=probe`) left out |
@@ -241,8 +244,14 @@ One look across every board, a control room (operator, 2026-11-25).
 | Business Text, `marcusolsson-dynamictext-panel` | The estate's health ring, drawn in CSS: its sanitizer strips `<svg>` |
 | Infinity, `yesoreyeram-infinity-datasource` | The data sources `cloudflare` (Cloudflare, below) and `hetzner-auction` (Hetzner auction, below). Maintained by Grafana Labs; 4.1.8 supports Grafana 12.2.5 and later |
 
-The estate map is Grafana's Canvas: each node's CPU, memory, pods and Ready
-are field-bound values, coloured by threshold, since Canvas draws no bar.
+Estate's map is drawn by Business Charts from the data: a card per node of
+`kube_node_labels`, under its pool (`0xc0.cc/pool`), with CPU and memory from
+node-exporter and pods and Ready from kube-state-metrics. Nothing in it names a
+node. The nodes' hypervisor is not a label, so the map does not group by it:
+it would return once `infrastructure` labels each node with it (a new label
+in `metricLabelsAllowlist` in `values.yaml`). No metric lists the machines
+outside the cluster, so none is drawn; the tunnels' connectors, the only ones
+scraped, are in Edge.
 
 ## What Prometheus knows of a route and of an application
 
@@ -425,7 +434,9 @@ faster than every 5 minutes: Estate, Apps and Cloudflare refresh every 5.
 ### The boards
 
 Every Cloudflare query of a board asks for all the zones it needs at once
-(`zoneTag_in`), with one alias per dataset and filter, and its JSONata root
+(`zoneTag_in: ${zones:json}`: the hidden variable `zones` lists the account's
+zones from Cloudflare's own API, so a zone that is added needs no change
+here), with one alias per dataset and filter, and its JSONata root
 selector flattens the answer into one table: a row per group, its kind in `q`,
 then `zone`, `t` (the hour or the event's time), `k`, `s`, `r` (a WAF event's
 rule: its description, or its ID when Cloudflare gives none) and the count in
@@ -438,7 +449,7 @@ Cloudflare, whose other blocks read the cards' frames through `-- Dashboard --`.
 | Where | What, and from which dataset |
 |---|---|
 | Estate, Edge | Requests per hour at the edge (`httpRequestsAdaptiveGroups`, every zone) against Traefik's `websecure` entrypoint, the origin; the edge's 5xx share; the top countries; what the WAF blocked (`firewallEventsAdaptive`); and each tunnel's connectors, one dot each, from the job `cloudflared` |
-| Estate, Sites up · 30 d | The share of offby1.cc's and artistlabco.com's requests over 30 days that the edge answered with a status under 500 (`httpRequests1dGroups`, unsampled), or Traefik's view of the same sites when that query returns nothing. Infinity's macros take no offset, so the first day comes from the hidden variable `edge_since` |
+| Estate, Sites up · 30 d | The share of requests over 30 days that the edge answered with a status under 500, for every zone (`httpRequests1dGroups`, unsampled), or Traefik's view of the public sites when that query returns nothing: the routes marked `public`, a site's RUM rule left out. Infinity's macros take no offset, so the first day comes from the hidden variable `edge_since` |
 | Apps, Edge | The app's hosts at the edge: requests, cache hits, 5xx and top countries. The hidden variable `edge` gives the app's zone and its public hosts, and repeats the row. An app behind WARP has none, but Grafana still draws a repeat over an empty variable once: its row, titled Edge alone by the hidden variable `edge_title`, holds one line that says it is reached over WARP only |
 | Cloudflare | The cards, then requests by zone and by status class, countries and WAF events, every zone; the tunnels from Prometheus |
 
