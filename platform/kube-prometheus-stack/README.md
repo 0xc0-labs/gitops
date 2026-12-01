@@ -126,7 +126,11 @@ same way: the zone's tag is the account's, which no metric of the cluster
 carries, so the hidden variable `edge` asks the `cloudflare` data source for
 the account's zones and keeps those whose name is, or is a parent domain of, a
 public host of the application (`application:route_host:info`, read by the
-hidden variable `hosts`). No board holds a list of zones.
+hidden variable `hosts`). No board holds a list of zones. On Web vitals, the
+`signal` variable lists the service names Loki holds for the selected
+applications' signals (`signal_names`, the hidden variable `signals`), so an
+application and its components, such as a site and its CMS's admin, read
+together with All or apart.
 
 ### The boards
 
