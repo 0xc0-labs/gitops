@@ -465,8 +465,10 @@ blocked the request or challenged it.
 `edge-5xx-above-5` is a Grafana-managed rule on a backend query to this data
 source: one GraphQL query for every zone (`zoneTag_in`) that returns the total
 and the 5xx counts over the last 10 minutes, and a JSONata root selector that
-keeps the zones with at least 50 requests and returns each one's 5xx share. A
-threshold above 5% fires per zone. A zone without enough traffic returns no
+keeps the zones with at least 50 requests and returns each one's 5xx share,
+labelled with the zone's tag as GraphQL answers it: a rule has no dashboard
+variable, so it holds no map of names (the boards get them from `GET /zones`).
+A threshold above 5% fires per zone. A zone without enough traffic returns no
 row, which is not an alert (`noDataState: OK`). The selector wraps the mapping
 in `[ … ]`: an empty JSONata result is an error for Infinity, while an empty
 array is an empty frame, which is NoData and so OK.
