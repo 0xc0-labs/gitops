@@ -497,7 +497,7 @@
           "url_options": {
             "method": "POST",
             "body_type": "graphql",
-            "body_graphql_query": "query { viewer { zones(filter: {zoneTag_in: [\"068d993d1c3f23e994211457c96476f8\", \"bf3d282f1920e41701c27cc5be3da43e\", \"60a42fad95616837c4f586ccd932e6ba\", \"6fd27750f9a3be154e18dba1774ddf00\", \"2e5c4ce565da7cd5ba3e9d3588fe576c\", \"35b6a78fcef59563a54825ff503f0a27\"]}) {\n  httpRequests1dGroups(limit: 40, filter: {date_geq: \"${edge_since:date:YYYY-MM-DD}\", date_leq: \"${__timeTo:date:YYYY-MM-DD}\"}) {\n    sum { requests responseStatusMap { edgeResponseStatus requests } }\n  }\n} } }",
+            "body_graphql_query": "query { viewer { zones(filter: {zoneTag_in: ${zones:json}}) {\n  httpRequests1dGroups(limit: 40, filter: {date_geq: \"${edge_since:date:YYYY-MM-DD}\", date_leq: \"${__timeTo:date:YYYY-MM-DD}\"}) {\n    sum { requests responseStatusMap { edgeResponseStatus requests } }\n  }\n} } }",
             "data": ""
           },
           "root_selector": "($g := data.viewer.zones.httpRequests1dGroups; $all := $sum($append([0], $g.sum.requests)); $down := $sum($append([0], $g.sum.responseStatusMap[edgeResponseStatus >= 500 or edgeResponseStatus = 0].requests)); [$all > 0 ? {\"q\": \"sites_up\", \"n\": 1 - $down / $all, \"k\": $string($all)}])",
@@ -849,7 +849,7 @@
           "url_options": {
             "method": "POST",
             "body_type": "graphql",
-            "body_graphql_query": "query { viewer { zones(filter: {zoneTag_in: [\"068d993d1c3f23e994211457c96476f8\", \"bf3d282f1920e41701c27cc5be3da43e\", \"60a42fad95616837c4f586ccd932e6ba\", \"6fd27750f9a3be154e18dba1774ddf00\", \"2e5c4ce565da7cd5ba3e9d3588fe576c\", \"35b6a78fcef59563a54825ff503f0a27\"]}) {\n  zoneTag\n  all: httpRequestsAdaptiveGroups(limit: 1000, filter: {datetime_geq: \"${__timeFrom:date:iso}\", datetime_lt: \"${__timeTo:date:iso}\"}, orderBy: [datetimeHour_ASC]) { count dimensions { datetimeHour } }\n  e5: httpRequestsAdaptiveGroups(limit: 1, filter: {datetime_geq: \"${__timeFrom:date:iso}\", datetime_lt: \"${__timeTo:date:iso}\", edgeResponseStatus_geq: 500}) { count }\n  countries: httpRequestsAdaptiveGroups(limit: 10, filter: {datetime_geq: \"${__timeFrom:date:iso}\", datetime_lt: \"${__timeTo:date:iso}\"}, orderBy: [count_DESC]) { count dimensions { clientCountryName } }\n  fw: firewallEventsAdaptive(limit: 2000, filter: {datetime_geq: \"${__timeFrom:date:iso}\", datetime_lt: \"${__timeTo:date:iso}\"}) { action source }\n} } }",
+            "body_graphql_query": "query { viewer { zones(filter: {zoneTag_in: ${zones:json}}) {\n  zoneTag\n  all: httpRequestsAdaptiveGroups(limit: 1000, filter: {datetime_geq: \"${__timeFrom:date:iso}\", datetime_lt: \"${__timeTo:date:iso}\"}, orderBy: [datetimeHour_ASC]) { count dimensions { datetimeHour } }\n  e5: httpRequestsAdaptiveGroups(limit: 1, filter: {datetime_geq: \"${__timeFrom:date:iso}\", datetime_lt: \"${__timeTo:date:iso}\", edgeResponseStatus_geq: 500}) { count }\n  countries: httpRequestsAdaptiveGroups(limit: 10, filter: {datetime_geq: \"${__timeFrom:date:iso}\", datetime_lt: \"${__timeTo:date:iso}\"}, orderBy: [count_DESC]) { count dimensions { clientCountryName } }\n  fw: firewallEventsAdaptive(limit: 2000, filter: {datetime_geq: \"${__timeFrom:date:iso}\", datetime_lt: \"${__timeTo:date:iso}\"}) { action source }\n} } }",
             "data": ""
           },
           "root_selector": "($append($append($append($append([{\"q\": \"ok\"}], data.viewer.zones.($z := zoneTag; all.{\"q\": \"all\", \"zone\": $z, \"t\": dimensions.datetimeHour, \"n\": count})), data.viewer.zones.($z := zoneTag; e5.{\"q\": \"e5\", \"zone\": $z, \"n\": count})), data.viewer.zones.($z := zoneTag; countries.{\"q\": \"countries\", \"zone\": $z, \"k\": dimensions.clientCountryName, \"n\": count})), data.viewer.zones.($z := zoneTag; fw.{\"q\": \"fw\", \"zone\": $z, \"k\": action, \"s\": source, \"n\": 1})))",
@@ -2061,7 +2061,7 @@
           "format": "auto"
         },
         "editorMode": "code",
-        "getOption": "const SHADES = {\n  infra: ['#7DD3FC', '#38BDF8', '#0EA5E9', '#0284C7', '#0369A1'],\n  apps: ['#FBBF24', '#F59E0B', '#D97706', '#B45309', '#92400E'],\n  sandbox: ['#C4B5FD', '#A78BFA', '#8B5CF6', '#7C3AED', '#6D28D9'],\n};\nconst TOP = 4;\nconst tree = {};\nlet total = 0;\nfor (const s of context.panel.data.series) {\n  const pool = s.fields.find((f) => f.name === 'pool');\n  const ns = s.fields.find((f) => f.name === 'namespace');\n  const v = s.fields.find((f) => f.type === 'number');\n  if (!ns || !v) continue;\n  for (let i = 0; i < v.values.length; i++) {\n    const p = (pool && pool.values[i]) || 'no pool';\n    (tree[p] = tree[p] || []).push({ name: ns.values[i], value: v.values[i] });\n    total += v.values[i];\n  }\n}\nif (!total) {\n  return { title: { text: 'No memory reported in this range', left: 'center', top: 'middle',\n    textStyle: { color: '#8D99AB', fontSize: 13, fontWeight: 'normal' } } };\n}\nconst gib = (b) => (b / 2 ** 30).toFixed(1) + ' GiB';\nconst order = ['infra', 'apps', 'sandbox'];\nconst pools = Object.keys(tree).sort((a, b) => (order.indexOf(a) + 9) % 9 - (order.indexOf(b) + 9) % 9);\nconst legend = [];\nconst data = pools.map((p) => {\n  const shades = SHADES[p] || ['#8D99AB', '#7C8798', '#6B7585', '#5A6372', '#49515F'];\n  const list = tree[p].sort((a, b) => b.value - a.value);\n  const top = list.slice(0, TOP).map((k, i) => {\n    legend.push({ name: k.name, value: k.value, colour: shades[i] });\n    return { name: k.name, value: k.value, itemStyle: { color: shades[i] } };\n  });\n  const rest = list.slice(TOP).reduce((s, k) => s + k.value, 0);\n  if (rest > 0) top.push({ name: 'other in ' + p, value: rest, itemStyle: { color: '#334155' } });\n  return { name: p, itemStyle: { color: shades[0] }, children: top };\n});\nconst W = context.panel.chart.getWidth();\nconst H = context.panel.chart.getHeight();\nconst MONO = \"'JetBrains Mono', 'Roboto Mono', monospace\";\nconst graphic = [{ type: 'text', left: 'center', top: H * 0.29 - 20,\n  style: { text: (total / 2 ** 30).toFixed(1) + '\\nGiB', fill: '#E7ECF3', align: 'center',\n    font: '600 16px ' + MONO, lineHeight: 20 } }];\nconst listed = order.concat(pools.filter((p) => order.indexOf(p) < 0));\nconst lineH = 17;\nconst PER = 2;\nlet y = H - 8 - listed.reduce((s, p) => s + lineH + 4 + Math.min(PER, (tree[p] || []).length) * lineH, 0);\nlisted.forEach((p) => {\n  const list = tree[p] || [];\n  const sum = list.reduce((s, k) => s + k.value, 0);\n  const shades = SHADES[p] || ['#8D99AB', '#7C8798', '#6B7585', '#5A6372', '#49515F'];\n  graphic.push({ type: 'circle', left: 6, top: y + 4, shape: { r: 4 }, style: { fill: shades[0] } });\n  graphic.push({ type: 'text', left: 18, top: y, style: { text: p.toUpperCase(), fill: '#8D99AB',\n    font: '600 11px Inter, sans-serif' } });\n  graphic.push({ type: 'text', right: 6, top: y, style: { text: list.length ? gib(sum) : '—', fill: '#E7ECF3',\n    font: '12px ' + MONO } });\n  y += lineH;\n  list.slice(0, PER).forEach((k, i) => {\n    graphic.push({ type: 'text', left: 18, top: y, style: { text: k.name, fill: '#C9D2DE',\n      font: '12px Inter, sans-serif', width: W - 110, overflow: 'truncate', ellipsis: '…' } });\n    graphic.push({ type: 'text', right: 6, top: y, style: { text: gib(k.value), fill: '#C9D2DE',\n      font: '12px ' + MONO } });\n    y += lineH;\n  });\n  y += 4;\n});\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'item', formatter: (p) => {\n    const pool = p.treePathInfo && p.treePathInfo.length > 2 ? p.treePathInfo[1].name + ' · ' : '';\n    return pool + p.name + ': ' + gib(p.value);\n  } },\n  graphic,\n  series: [{\n    type: 'sunburst', center: ['50%', '29%'], radius: ['16%', '42%'], data, sort: null,\n    itemStyle: { borderColor: '#111217', borderWidth: 2 },\n    levels: [{},\n      { r0: '16%', r: '28%', label: { show: false } },\n      { r0: '28%', r: '42%', label: { show: false } }],\n  }],\n};",
+        "getOption": "const RAMPS = [\n  ['#7DD3FC', '#38BDF8', '#0EA5E9', '#0284C7', '#0369A1'],\n  ['#FBBF24', '#F59E0B', '#D97706', '#B45309', '#92400E'],\n  ['#C4B5FD', '#A78BFA', '#8B5CF6', '#7C3AED', '#6D28D9'],\n  ['#6EE7B7', '#34D399', '#10B981', '#059669', '#047857'],\n  ['#FDA4AF', '#FB7185', '#F43F5E', '#E11D48', '#BE123C'],\n];\nconst TOP = 4;\nconst tree = {};\nlet total = 0;\nfor (const s of context.panel.data.series) {\n  const pool = s.fields.find((f) => f.name === 'pool');\n  const ns = s.fields.find((f) => f.name === 'namespace');\n  const v = s.fields.find((f) => f.type === 'number');\n  if (!ns || !v) continue;\n  for (let i = 0; i < v.values.length; i++) {\n    const p = (pool && pool.values[i]) || 'no pool';\n    (tree[p] = tree[p] || []).push({ name: ns.values[i], value: v.values[i] });\n    total += v.values[i];\n  }\n}\nif (!total) {\n  return { title: { text: 'No memory reported in this range', left: 'center', top: 'middle',\n    textStyle: { color: '#8D99AB', fontSize: 13, fontWeight: 'normal' } } };\n}\nconst gib = (b) => (b / 2 ** 30).toFixed(1) + ' GiB';\nconst pools = Object.keys(tree).sort();\nconst shadesOf = (p) => RAMPS[pools.indexOf(p) % RAMPS.length];\nconst legend = [];\nconst data = pools.map((p) => {\n  const shades = shadesOf(p);\n  const list = tree[p].sort((a, b) => b.value - a.value);\n  const top = list.slice(0, TOP).map((k, i) => {\n    legend.push({ name: k.name, value: k.value, colour: shades[i] });\n    return { name: k.name, value: k.value, itemStyle: { color: shades[i] } };\n  });\n  const rest = list.slice(TOP).reduce((s, k) => s + k.value, 0);\n  if (rest > 0) top.push({ name: 'other in ' + p, value: rest, itemStyle: { color: '#334155' } });\n  return { name: p, itemStyle: { color: shades[0] }, children: top };\n});\nconst W = context.panel.chart.getWidth();\nconst H = context.panel.chart.getHeight();\nconst MONO = \"'JetBrains Mono', 'Roboto Mono', monospace\";\nconst graphic = [{ type: 'text', left: 'center', top: H * 0.29 - 20,\n  style: { text: (total / 2 ** 30).toFixed(1) + '\\nGiB', fill: '#E7ECF3', align: 'center',\n    font: '600 16px ' + MONO, lineHeight: 20 } }];\nconst listed = pools;\nconst lineH = 17;\nconst PER = 2;\nlet y = H - 8 - listed.reduce((s, p) => s + lineH + 4 + Math.min(PER, (tree[p] || []).length) * lineH, 0);\nlisted.forEach((p) => {\n  const list = tree[p] || [];\n  const sum = list.reduce((s, k) => s + k.value, 0);\n  const shades = shadesOf(p);\n  graphic.push({ type: 'circle', left: 6, top: y + 4, shape: { r: 4 }, style: { fill: shades[0] } });\n  graphic.push({ type: 'text', left: 18, top: y, style: { text: p.toUpperCase(), fill: '#8D99AB',\n    font: '600 11px Inter, sans-serif' } });\n  graphic.push({ type: 'text', right: 6, top: y, style: { text: list.length ? gib(sum) : '—', fill: '#E7ECF3',\n    font: '12px ' + MONO } });\n  y += lineH;\n  list.slice(0, PER).forEach((k, i) => {\n    graphic.push({ type: 'text', left: 18, top: y, style: { text: k.name, fill: '#C9D2DE',\n      font: '12px Inter, sans-serif', width: W - 110, overflow: 'truncate', ellipsis: '…' } });\n    graphic.push({ type: 'text', right: 6, top: y, style: { text: gib(k.value), fill: '#C9D2DE',\n      font: '12px ' + MONO } });\n    y += lineH;\n  });\n  y += 4;\n});\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'item', formatter: (p) => {\n    const pool = p.treePathInfo && p.treePathInfo.length > 2 ? p.treePathInfo[1].name + ' · ' : '';\n    return pool + p.name + ': ' + gib(p.value);\n  } },\n  graphic,\n  series: [{\n    type: 'sunburst', center: ['50%', '29%'], radius: ['16%', '42%'], data, sort: null,\n    itemStyle: { borderColor: '#111217', borderWidth: 2 },\n    levels: [{},\n      { r0: '16%', r: '28%', label: { show: false } },\n      { r0: '28%', r: '42%', label: { show: false } }],\n  }],\n};",
         "baidu": {
           "callback": "bmapReady",
           "key": ""
@@ -2401,6 +2401,74 @@
         "multi": false,
         "skipUrlSync": false,
         "sort": 0
+      },
+      {
+        "type": "query",
+        "name": "zones",
+        "label": "Zones",
+        "description": "Every zone the token reads, from Cloudflare's own list: its tag is the value, its name the text. A zone that is added shows up with no change here.",
+        "hide": 2,
+        "datasource": {
+          "type": "yesoreyeram-infinity-datasource",
+          "uid": "cloudflare"
+        },
+        "definition": "GET /zones",
+        "query": {
+          "refId": "variable",
+          "queryType": "infinity",
+          "infinityQuery": {
+            "refId": "variable",
+            "type": "json",
+            "source": "url",
+            "parser": "backend",
+            "format": "table",
+            "url": "https://api.cloudflare.com/client/v4/zones?per_page=50",
+            "url_options": {
+              "method": "GET",
+              "data": "",
+              "params": []
+            },
+            "root_selector": "result",
+            "columns": [
+              {
+                "selector": "id",
+                "text": "id",
+                "type": "string"
+              },
+              {
+                "selector": "name",
+                "text": "name",
+                "type": "string"
+              }
+            ],
+            "computed_columns": [
+              {
+                "selector": "id",
+                "text": "__value"
+              },
+              {
+                "selector": "name",
+                "text": "__text"
+              }
+            ],
+            "filters": []
+          }
+        },
+        "includeAll": true,
+        "multi": true,
+        "refresh": 1,
+        "regex": "",
+        "sort": 1,
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "skipUrlSync": false
       }
     ]
   },

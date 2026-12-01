@@ -431,7 +431,9 @@ faster than every 5 minutes: Estate, Apps and Cloudflare refresh every 5.
 ### The boards
 
 Every Cloudflare query of a board asks for all the zones it needs at once
-(`zoneTag_in`), with one alias per dataset and filter, and its JSONata root
+(`zoneTag_in: ${zones:json}`: the hidden variable `zones` lists the account's
+zones from Cloudflare's own API, so a zone that is added needs no change
+here), with one alias per dataset and filter, and its JSONata root
 selector flattens the answer into one table: a row per group, its kind in `q`,
 then `zone`, `t` (the hour or the event's time), `k`, `s`, `r` (a WAF event's
 rule: its description, or its ID when Cloudflare gives none) and the count in
