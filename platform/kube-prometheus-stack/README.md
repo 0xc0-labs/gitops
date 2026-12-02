@@ -270,7 +270,8 @@ its place among the pools (the larger first), and its subtitle is its number of
 nodes, and «tainted» when `kube_node_spec_taint` says so of every node in it.
 Nothing in it names a node, a pool or a machine. The pools are drawn in one row,
 wrapping when the panel is too narrow for it. When the nodes carry the label
-`0xc0.cc/hypervisor` (in `metricLabelsAllowlist`; `infrastructure` sets it),
+`0xc0.cc/hypervisor` (set by `infrastructure`, exported through
+`metricLabelsAllowlist`),
 the map draws a box per hypervisor around its pools, with no change to the
 board. No metric lists the machines outside the cluster, so none is drawn; the
 tunnels' connectors, the only ones scraped, are in Edge.
