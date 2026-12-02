@@ -9,6 +9,7 @@ kubelogin   = "1.36.4"
 python      = "3.12.14"
 uv          = "0.12.17"
 duckdb      = "1.5.6"
+node        = "24.21.0"
 "pipx:semgrep" = "1.180.0"
 
 [settings]
