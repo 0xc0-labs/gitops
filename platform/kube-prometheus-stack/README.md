@@ -262,14 +262,19 @@ One look across every board, a control room (operator, 2026-11-25).
 | Business Text, `marcusolsson-dynamictext-panel` | The estate's health ring, drawn in CSS: its sanitizer strips `<svg>` |
 | Infinity, `yesoreyeram-infinity-datasource` | The data sources `cloudflare` (Cloudflare, below) and `hetzner-auction` (Hetzner auction, below). Maintained by Grafana Labs; 4.1.8 supports Grafana 12.2.5 and later |
 
-Estate's map is drawn by Business Charts from the data: a card per node of
-`kube_node_labels`, under its pool (`0xc0.cc/pool`), with CPU and memory from
-node-exporter and pods and Ready from kube-state-metrics. Nothing in it names a
-node. The nodes' hypervisor is not a label, so the map does not group by it:
-it would return once `infrastructure` labels each node with it (a new label
-in `metricLabelsAllowlist` in `values.yaml`). No metric lists the machines
-outside the cluster, so none is drawn; the tunnels' connectors, the only ones
-scraped, are in Edge.
+Estate's map is drawn by Business Charts from the data: the pools as bordered
+groups side by side, each holding a fixed-width tile per node of
+`kube_node_labels`, with CPU and memory from node-exporter and pods and Ready
+from kube-state-metrics. A pool is the node label `0xc0.cc/pool`; its colour is
+its place among the pools (the larger first), and its subtitle is its number of
+nodes, and «tainted» when `kube_node_spec_taint` says so of every node in it.
+Nothing in it names a node, a pool or a machine. The pools are drawn in one row,
+wrapping when the panel is too narrow for it. When the nodes carry the label
+`0xc0.cc/hypervisor` (set by `infrastructure`, exported through
+`metricLabelsAllowlist`),
+the map draws a box per hypervisor around its pools, with no change to the
+board. No metric lists the machines outside the cluster, so none is drawn; the
+tunnels' connectors, the only ones scraped, are in Edge.
 
 ## What Prometheus knows of a route and of an application
 
