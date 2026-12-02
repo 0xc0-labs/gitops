@@ -240,6 +240,7 @@ One look across every board, a control room (operator, 2026-11-25).
 | What | Where it comes from |
 |---|---|
 | Node pools | `kube_node_labels{label_0xc0_cc_pool}`: kube-state-metrics exports the `0xc0.cc/pool` label (`metricLabelsAllowlist` in `values.yaml`) |
+| Node hypervisor | `kube_node_labels{label_0xc0_cc_hypervisor}`: the `0xc0.cc/hypervisor` label, which `infrastructure`'s inventory sets on each node, exported the same way |
 | Node CPU and memory | node-exporter, named by `node_uname_info`'s `nodename` |
 | Workloads, requests and use | A pod's workload from `kube_pod_owner`, through `kube_replicaset_owner` for a Deployment; `kube_pod_container_resource_requests` and `…_limits`; cAdvisor's `container_cpu_usage_seconds_total`, `container_memory_working_set_bytes` and `container_cpu_cfs_*` (only where a CPU limit is set) |
 | OOM kills | A change of `kube_pod_container_status_restarts_total` while `kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}` holds |
