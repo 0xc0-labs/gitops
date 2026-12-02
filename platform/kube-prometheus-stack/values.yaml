@@ -281,11 +281,13 @@ kube-state-metrics:
   # Not the chart's own wildcard: it would let the pool taints through.
   tolerations: []
   # The node pool as kube_node_labels{label_0xc0_cc_pool}, which the
-  # dashboards group nodes, pods and capacity by; and what an application's
+  # dashboards group nodes, pods and capacity by; the hypervisor, once
+  # infrastructure labels the nodes with it, which Estate's map groups the
+  # pools by; and what an application's
   # Namespace declares of itself, as kube_namespace_labels (README, What
   # Prometheus knows of an application).
   metricLabelsAllowlist:
-    - nodes=[0xc0.cc/pool]
+    - nodes=[0xc0.cc/pool,0xc0.cc/hypervisor]
     - namespaces=[0xc0.cc/pool,0xc0.cc/application,0xc0.cc/environment]
   # Each HTTPRoute's hosts (README, What Prometheus knows of a route). The
   # chart adds the list and watch of customresourcedefinitions that this takes;
