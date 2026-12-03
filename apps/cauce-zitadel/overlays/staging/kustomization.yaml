@@ -13,16 +13,15 @@ configMapGenerator:
       - external_domain=cauce-id-staging.0xc0.cc
       - internal_domain=cauce-id-staging.int.0xc0.cc
       - database=cauce-id-staging
-      - owner_email=me@sergioaten.cloud
       - smtp_from=cauce-staging@0xc0.cc
       - smtp_from_name=Cauce (staging)
 images:
   - name: ghcr.io/zitadel/zitadel
-    newTag: v4.21.0
-    digest: sha256:07029b6b0690a089f4f518f6c0ef8a9b9ec30045a2514af139de4170e7b933c4
+    newTag: v4.19.2
+    digest: sha256:956a298405189a8f6cd4ec92e8828b1bd10caa7da8b139c39d251d7053e33784
   - name: ghcr.io/zitadel/zitadel-login
-    newTag: v4.21.0
-    digest: sha256:1a549d603810df9086c54b95c30f2d1a9e38f7e85a8dc30aa650f18eb5dcf24c
+    newTag: v4.19.2
+    digest: sha256:ee98f024ddbebce788a7faf5a4b5571d20cbddf3bca8d3923091c424f2855737
   - name: docker.io/wait4x/wait4x
     newTag: "3.6"
     digest: sha256:bec7ac18547781d854562c3729d3195c3880116d6758c49fdf4573ad58805f14

@@ -139,7 +139,7 @@ env:
   - name: ZITADEL_DATABASE_POSTGRES_ADMIN_EXISTINGDATABASE
     valueFrom: {configMapKeyRef: {name: zitadel-instance, key: database}}
   - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_ADDRESS
-    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: owner_email}}
+    valueFrom: {secretKeyRef: {name: zitadel-owner-vault, key: email}}
   - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD
     valueFrom: {secretKeyRef: {name: zitadel-owner-vault, key: password}}
   - name: ZITADEL_FIRSTINSTANCE_TRUSTEDDOMAINS

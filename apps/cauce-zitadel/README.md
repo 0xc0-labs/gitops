@@ -31,14 +31,12 @@ Vault paths. It needs the application's `vault-secrets` VaultAuth,
 ## Why the chart is pinned where it is
 
 The chart is `zitadel` 10.5.0, the latest stable (11.0.0 is still in beta),
-whose appVersion is v4.19.2. The
-overlay pins the images to v4.21.0, the product's current stable release, so
-the first instance is made by the version it will run and not upgraded from an
-older one a day later. That pair is not the one the vendor tested the chart
-with, and it was not run (see the pull request): if a start fails on it, the
-overlay's `images:` goes back to v4.19.2, which is safe on an empty database.
-A chart upgrade is the `version` in `base/kustomization.yaml`, an image
-upgrade is the overlay's `images:`, and the two move apart.
+and the overlay pins both images to v4.19.2, its appVersion: the first
+instance is made by the combination the chart's authors released and tried
+together. v4.21.0 is the product's current stable release and comes next, as
+a change of its own on staging, which is also the first rehearsal of an
+upgrade. A chart upgrade is the `version` in `base/kustomization.yaml`, an
+image upgrade is the overlay's `images:`, and the two move apart.
 
 ## Sync order
 
@@ -64,8 +62,9 @@ by the role, from the same Vault password the instance reads
 (`<namespace>/identity/database`, key `password`). Zitadel's `init` is made to
 run as that role: its Admin connection is the User's, and `ExistingDatabase`
 names the database, so it creates neither user nor database and needs no
-superuser. This rests on reading Zitadel's source, v4.21.0 `cmd/initialise`;
-it was not run against a database (see the pull request).
+superuser. This rests on reading Zitadel's source, `cmd/initialise`
+(identical in v4.19.2 and v4.21.0); it was not run against a database (see
+the pull request).
 
 The `init` Job can run before that database exists: both change in one merge,
 in two Applications. The Job waits up to five minutes for the connection and
@@ -77,7 +76,8 @@ The first start makes the instance from the configuration, once:
 
 - A human `owner`, in the organization `cauce`, with the password from Vault
   and no change asked of it: the break-glass account. Its email is
-  `owner_email` of the ConfigMap, and is the address a password reset goes to.
+  the `email` key of the same Vault path as the password, so no repository
+  holds a person's address; a password reset goes to it.
 - A machine user `iam-admin` ("Bootstrap") with a key, written by the setup
   Job to the Secret `iam-admin` (key `iam-admin.json`). It expires, on
   2027-12-04 (`ExpirationDate` in `values.yaml`): after that date the

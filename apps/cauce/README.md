@@ -201,7 +201,7 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 | `masterkey` | `masterkey` | `zitadel-masterkey` (`cauce-zitadel/base/vault-secrets.yaml`): 32 characters, read at every start |
 | `database` | `password` | `zitadel-database`, and `platform/postgres` for the role's password; Zitadel restarts when it changes |
 | `login-session` | `secret` | `zitadel-login-session`: signs the Login UI's cookie; the Login UI restarts when it changes |
-| `owner` | `password` | `zitadel-owner`: the break-glass owner's password, read once, when the instance is first made |
+| `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made |
 | `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read once, when the instance is first made |
 
 Mail goes out through Resend from `cauce-staging@0xc0.cc` ("Cauce (staging)").
