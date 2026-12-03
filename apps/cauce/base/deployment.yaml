@@ -2,7 +2,6 @@ apiVersion: v1
 kind: Service
 metadata:
   name: cauce
-  namespace: cauce
 spec:
   selector:
     app.kubernetes.io/name: cauce
@@ -19,7 +18,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: cauce
-  namespace: cauce
   annotations:
     # After the migration hook (wave 1).
     argocd.argoproj.io/sync-wave: "2"
@@ -53,13 +51,21 @@ spec:
           envFrom:
             - configMapRef:
                 name: release
+            - configMapRef:
+                name: flags
           env:
             - name: PGHOST
               value: postgres.postgres.svc.cluster.local
+            # The database and its role are named after the namespace
+            # (platform/postgres).
             - name: PGDATABASE
-              value: cauce
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
             - name: PGUSER
-              value: cauce
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:

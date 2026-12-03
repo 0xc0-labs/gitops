@@ -6,10 +6,7 @@ kind: Kustomization
 namespace: cauce
 resources:
   - namespace.yaml
-  - vault-secrets.yaml
-  - network-policy.yaml
-  - migrate.yaml
-  - deployment.yaml
+  - ../base
   - pdb.yaml
   - httproute.yaml
 # The pin (../README.md, Upgrades).
@@ -22,3 +19,23 @@ configMapGenerator:
     literals:
       - APP_VERSION=v0.35.5
       - APP_ENVIRONMENT=prod
+  # Outside `release`: the promoter's pin check reads that one alone.
+  - name: flags
+    literals:
+      - CAUCE_DEMO=true
+# Each Vault path starts with the namespace (../base/vault-secrets.yaml).
+replacements:
+  - source:
+      kind: Namespace
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: VaultStaticSecret
+          name: cauce-database
+        fieldPaths: [spec.path]
+        options: {delimiter: /, index: 0}
+      - select:
+          kind: VaultStaticSecret
+          name: cauce-demo-users
+        fieldPaths: [spec.path]
+        options: {delimiter: /, index: 0}

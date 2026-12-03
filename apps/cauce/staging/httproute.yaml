@@ -1,0 +1,79 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: cauce
+  annotations:
+    gateway.0xc0.cc/public: "true"
+spec:
+  parentRefs:
+    - name: traefik-gateway
+      namespace: traefik
+      sectionName: websecure-0xc0-cc
+  hostnames:
+    - cauce-staging.0xc0.cc
+  rules:
+    # The browsers' RUM, same-origin, to the OpenTelemetry gateway's Faro
+    # receiver: only this path and method (platform/opentelemetry-collector).
+    # Same-origin fetch sends the site's cookies: they stop at Traefik.
+    - matches:
+        - path: {type: PathPrefix, value: /rum/faro}
+          method: POST
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path: {type: ReplacePrefixMatch, replacePrefixMatch: /}
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [Cookie, Authorization]
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: rum-rate-limit
+      backendRefs:
+        - name: otel-gateway
+          namespace: opentelemetry
+          port: 8886
+    # Requests to the application that cost a pool read; pages and static
+    # files are not limited.
+    - matches:
+        - path: {type: PathPrefix, value: /api/}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: security-headers
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: api-rate-limit
+      backendRefs:
+        - name: cauce
+          port: 80
+    - matches:
+        - path: {type: PathPrefix, value: /ws}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: security-headers
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: api-rate-limit
+      backendRefs:
+        - name: cauce
+          port: 80
+    - filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: security-headers
+      backendRefs:
+        - name: cauce
+          port: 80

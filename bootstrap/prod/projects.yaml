@@ -33,6 +33,8 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: cauce
     - server: https://kubernetes.default.svc
+      namespace: cauce-staging
+    - server: https://kubernetes.default.svc
       namespace: matchmark-sandboxes
     - server: https://kubernetes.default.svc
       namespace: mautic-artistlabco-com

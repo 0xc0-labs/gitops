@@ -18,6 +18,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       namespace: cauce
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: cauce-staging
   to:
     - group: ""
       kind: Service

@@ -1,0 +1,54 @@
+# Backups: the application's data is in the shared PostgreSQL, dumped nightly
+# by platform/postgres (postgres-dumps/<database>), and it has no volume of
+# its own.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cauce-staging
+resources:
+  - namespace.yaml
+  - ../base
+  - httproute.yaml
+patches:
+  # Keeps the instance out of search results; the application already
+  # refuses to be indexed (../README.md, Headers).
+  - patch: |-
+      apiVersion: traefik.io/v1alpha1
+      kind: Middleware
+      metadata:
+        name: security-headers
+      spec:
+        headers:
+          customResponseHeaders:
+            X-Robots-Tag: noindex, nofollow
+# The pin (../README.md, Upgrades). A placeholder until the first release
+# candidate: the version and the all-zero digest keep it from syncing, and
+# the candidate job refuses to move a pin backwards.
+images:
+  - name: ghcr.io/0xc0-labs/cauce
+    newTag: v0.0.0
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+configMapGenerator:
+  - name: release
+    literals:
+      - APP_VERSION=v0.0.0
+      - APP_ENVIRONMENT=staging
+  # Outside `release`: the promoter's pin check reads that one alone.
+  - name: flags
+    literals:
+      - CAUCE_DEMO=true
+# Each Vault path starts with the namespace (../base/vault-secrets.yaml).
+replacements:
+  - source:
+      kind: Namespace
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: VaultStaticSecret
+          name: cauce-database
+        fieldPaths: [spec.path]
+        options: {delimiter: /, index: 0}
+      - select:
+          kind: VaultStaticSecret
+          name: cauce-demo-users
+        fieldPaths: [spec.path]
+        options: {delimiter: /, index: 0}
