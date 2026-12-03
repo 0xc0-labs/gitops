@@ -126,22 +126,13 @@ alone.
    kubectl -n postgres logs job/cauce-dump-before-empty | grep 'dumped cauce$'
    ```
 
-2. Stop Cauce's pod. Argo CD's `selfHeal` would put the replica back, and the
-   `apps` ApplicationSet would put the automated sync back, so pause it
-   first, and do the next step without delay:
-
-   ```sh
-   kubectl -n argocd patch application cauce --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
-   kubectl -n cauce scale deployment/cauce --replicas=0
-   kubectl -n cauce wait --for=delete pod -l app.kubernetes.io/name=cauce --timeout=120s
-   ```
-
-3. Drop and recreate the database with its owner, from the PostgreSQL pod
+2. Drop and recreate the database with its owner, from the PostgreSQL pod
    over its local socket (no password on a command line). Not through
    `platform/postgres`' `postgres-databases` job: it is a `PostSync` hook of
    the `postgres` application, which would need a sync of every database
-   there to run, and it does not drop anything. `FORCE` closes any session
-   still open.
+   there to run, and it does not drop anything. `FORCE` closes the
+   application's open sessions. Nothing is paused: the pod stays up and
+   answers errors until step 4 ends.
 
    ```sh
    kubectl -n postgres exec postgres-0 -c postgres -- \
@@ -150,32 +141,47 @@ alone.
        -c 'CREATE DATABASE cauce OWNER cauce ENCODING '"'"'UTF8'"'"''
    ```
 
-4. Sync, which runs the migrations and the seed again (the hook of `Upgrades`)
-   and puts the Deployment back at its one replica. It also lets the
-   ApplicationSet restore the automated sync:
+3. Sync the application `cauce`, which runs the `Sync` hook (the migrations
+   and the seed) though nothing is out of sync. The previous Job is deleted
+   first, so the wait cannot return on its completed copy:
 
    ```sh
+   kubectl -n cauce delete job/cauce-migrate --ignore-not-found
    kubectl -n argocd patch application cauce --type merge -p '{"operation":{"sync":{"prune":true}}}'
+   until kubectl -n cauce get job/cauce-migrate >/dev/null 2>&1; do sleep 2; done
    kubectl -n cauce wait --for=condition=complete --timeout=300s job/cauce-migrate
+   ```
+
+4. Restart the Deployment, so the pod holds nothing in memory from the old
+   database (its settings, its open auctions), and wait for the rollout:
+
+   ```sh
+   kubectl -n cauce rollout restart deployment/cauce
    kubectl -n cauce rollout status deployment/cauce --timeout=300s
    ```
 
-   If `automated` is still missing from the Application after a few minutes
-   (`kubectl -n argocd get application cauce -o jsonpath='{.spec.syncPolicy}'`),
-   put it back: `kubectl -n argocd patch application cauce --type merge -p
-   '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}'`.
+   Production answers errors from step 2 to the end of this step: a few
+   minutes, the time of the migration Job and one rollout.
 
 5. Check the result:
 
    ```sh
-   kubectl -n cauce logs job/cauce-migrate -c seed         # the administrator alone: no demo login
+   kubectl -n cauce logs job/cauce-migrate -c seed \
+     | grep -oE '"cauce\.login":"[^"]*"|"cauce\.users":[0-9]+|"msg":"seeded( user)?"'
    kubectl -n cauce get pod -l app.kubernetes.io/name=cauce # Ready
    curl -i https://cauce.0xc0.cc/healthz                    # 200
-   vault kv get -mount=apps -field=admin cauce/demo-users   # the password to sign in as `admin`
    ```
 
-   Signing in as `admin` at `https://cauce.0xc0.cc` must work, and any demo
-   login must be refused.
+   The first command prints the seed's records reduced to their login, user
+   count and message, and nothing else (the seed logs logins, never a value).
+   With `CAUCE_DEMO=false` on a new database, the only `seeded user` record
+   is the one for `"cauce.login":"admin"`, and the last record, `seeded`,
+   carries `"cauce.users":1`. Any other login means the demo was seeded.
+
+   The administrator signs in at `https://cauce.0xc0.cc` with the password
+   the operator wrote at `apps/cauce/demo-users`, key `admin`
+   ([`vault`'s README, Writing or rotating a secret][vault-secret]). No
+   command here reads a secret's value. Any demo login must be refused.
 
 Do not roll production back to an image older than the release that carries
 0xc0-labs/cauce#187 once a settings version has been written with it: that
@@ -251,3 +257,4 @@ curl -i https://cauce.0xc0.cc/healthz                      # 200
 ```
 
 [github-apps]: https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos
+[vault-secret]: https://github.com/0xc0-labs/vault/blob/main/README.md#writing-or-rotating-a-secret
