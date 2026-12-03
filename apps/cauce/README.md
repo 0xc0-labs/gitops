@@ -22,7 +22,8 @@ database and its role are named after the namespace (`PGDATABASE` and
 `deployment.environment`.
 
 `CAUCE_DEMO`, in the `flags` ConfigMap of each overlay (outside `release`,
-which the promoter's pin check reads), is `true` in both for now.
+which the promoter's pin check reads), is `false` in prod, which starts with
+the administrator alone, and `true` in staging, which holds the demo.
 
 One Deployment `cauce` and its Service (80 to the port `http`, 8080), the
 Job `cauce-migrate`, a PodDisruptionBudget in prod, an HTTPRoute and the
@@ -105,6 +106,81 @@ To roll back, revert the release's PR: the previous pin comes back, and with
 it the previous digest. A migration that already ran is not undone.
 
 The image is private, pulled with `ghcr-pull-vault`.
+
+## Emptying production's database
+
+Production starts over with the administrator alone, as with `CAUCE_DEMO=false`
+on a new database. The events table only admits appends, so emptying is a new
+database, not a delete. Order against the flag: the PR that sets
+`CAUCE_DEMO=false` merges first, and these steps run right after its sync.
+The reverse would run `CAUCE_DEMO=true` against an empty database, and the
+seed would write the demo again. The commands touch the database `cauce`
+alone.
+
+1. A dump first, and wait for it to complete (it dumps every database; the
+   file is `postgres-dumps/cauce/<date>.sql.gz` on the dumps volume):
+
+   ```sh
+   kubectl -n postgres create job --from=cronjob/postgres-dumps cauce-dump-before-empty
+   kubectl -n postgres wait --for=condition=complete --timeout=300s job/cauce-dump-before-empty
+   kubectl -n postgres logs job/cauce-dump-before-empty | grep 'dumped cauce$'
+   ```
+
+2. Stop Cauce's pod. Argo CD's `selfHeal` would put the replica back, and the
+   `apps` ApplicationSet would put the automated sync back, so pause it
+   first, and do the next step without delay:
+
+   ```sh
+   kubectl -n argocd patch application cauce --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+   kubectl -n cauce scale deployment/cauce --replicas=0
+   kubectl -n cauce wait --for=delete pod -l app.kubernetes.io/name=cauce --timeout=120s
+   ```
+
+3. Drop and recreate the database with its owner, from the PostgreSQL pod
+   over its local socket (no password on a command line). Not through
+   `platform/postgres`' `postgres-databases` job: it is a `PostSync` hook of
+   the `postgres` application, which would need a sync of every database
+   there to run, and it does not drop anything. `FORCE` closes any session
+   still open.
+
+   ```sh
+   kubectl -n postgres exec postgres-0 -c postgres -- \
+     psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+       -c 'DROP DATABASE cauce WITH (FORCE)' \
+       -c 'CREATE DATABASE cauce OWNER cauce ENCODING '"'"'UTF8'"'"''
+   ```
+
+4. Sync, which runs the migrations and the seed again (the hook of `Upgrades`)
+   and puts the Deployment back at its one replica. It also lets the
+   ApplicationSet restore the automated sync:
+
+   ```sh
+   kubectl -n argocd patch application cauce --type merge -p '{"operation":{"sync":{"prune":true}}}'
+   kubectl -n cauce wait --for=condition=complete --timeout=300s job/cauce-migrate
+   kubectl -n cauce rollout status deployment/cauce --timeout=300s
+   ```
+
+   If `automated` is still missing from the Application after a few minutes
+   (`kubectl -n argocd get application cauce -o jsonpath='{.spec.syncPolicy}'`),
+   put it back: `kubectl -n argocd patch application cauce --type merge -p
+   '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}'`.
+
+5. Check the result:
+
+   ```sh
+   kubectl -n cauce logs job/cauce-migrate -c seed         # the administrator alone: no demo login
+   kubectl -n cauce get pod -l app.kubernetes.io/name=cauce # Ready
+   curl -i https://cauce.0xc0.cc/healthz                    # 200
+   vault kv get -mount=apps -field=admin cauce/demo-users   # the password to sign in as `admin`
+   ```
+
+   Signing in as `admin` at `https://cauce.0xc0.cc` must work, and any demo
+   login must be refused.
+
+Do not roll production back to an image older than the release that carries
+0xc0-labs/cauce#187 once a settings version has been written with it: that
+release leaves the removed market columns of `admin_settings` empty, and an
+older image reads them as required.
 
 ## Seed users
 
