@@ -8,4 +8,5 @@ metadata:
     0xc0.cc/environment: staging
     pod-security.kubernetes.io/enforce: restricted
     gateway.0xc0.cc/web: "true"
+    gateway.0xc0.cc/internal: "true"
     vault.0xc0.cc/apps: "true"

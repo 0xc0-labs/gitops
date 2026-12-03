@@ -1,0 +1,184 @@
+# Zitadel chart values every instance of Cauce shares (../README.md). A
+# kustomization cannot read a file outside its own directory, so nothing here
+# varies per instance: the overlay sets the ConfigMap `zitadel-instance`,
+# which the `env` below reads, and the image pins.
+
+# The chart's Helm hooks are not used: Argo CD would turn them into PreSync
+# hooks, which run before the namespace's secrets exist. Every annotation
+# is cleared here and the Jobs become Sync hooks in `kustomization.yaml`.
+configMap:
+  annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
+serviceAccount:
+  annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
+initJob:
+  annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+setupJob:
+  annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+# A post-delete hook: Argo CD never deletes a release.
+cleanupJob:
+  enabled: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  readOnlyRootFilesystem: true
+  privileged: false
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+
+replicaCount: 1
+# No initial estimate from use yet (../README.md, Resources).
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 512Mi}
+
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+
+zitadel:
+  masterkeySecretName: zitadel-masterkey-vault
+  configmapConfig:
+    ExternalSecure: true
+    ExternalPort: 443
+    TLS:
+      Enabled: false
+    Database:
+      Postgres:
+        Host: postgres.postgres.svc.cluster.local
+        Port: 5432
+        User:
+          SSL: {Mode: disable}
+        Admin:
+          SSL: {Mode: disable}
+    # Traces by OTLP to the gateway; metrics are the Prometheus exporter on
+    # /debug/metrics (the chart's ServiceMonitor); logs are JSON lines on
+    # stderr, which the node agent reads.
+    Instrumentation:
+      Trace:
+        Exporter:
+          Type: http
+          Endpoint: otel-gateway.opentelemetry.svc.cluster.local:4318
+          Insecure: true
+      Log:
+        Format: json
+        AddSource: false
+    FirstInstance:
+      DefaultLanguage: en
+      Org:
+        Name: cauce
+        Human:
+          UserName: owner
+          FirstName: Break-glass
+          LastName: owner
+          Email:
+            Verified: true
+          # The password is the one in Vault: no change is asked of it.
+          PasswordChangeRequired: false
+        # The key the application's setup step uses. It expires: after that
+        # date a new key is made in the console (../README.md).
+        Machine:
+          Machine:
+            Username: iam-admin
+            Name: Bootstrap
+          MachineKey:
+            ExpirationDate: "2027-12-04T00:00:00Z"
+            Type: 1
+          # No personal access token: one secret of IAM_OWNER is enough.
+          Pat: null
+    DefaultInstance:
+      # Sign-in is by invitation: nobody registers on their own.
+      LoginPolicy:
+        AllowRegister: false
+      Restrictions:
+        DisallowPublicOrgRegistration: true
+      # The sender is on 0xc0.cc, not on the instance's domain.
+      DomainPolicy:
+        SMTPSenderAddressMatchesInstanceDomain: false
+      SMTPConfiguration:
+        SMTP:
+          # STARTTLS: Zitadel tries implicit TLS first and falls back to
+          # STARTTLS on the plain greeting of port 587.
+          Host: smtp.resend.com:587
+          User: resend
+        TLS: true
+
+# Read at runtime from the ConfigMap `zitadel-instance` and from Vault's
+# Secrets (`vault-secrets.yaml`). The chart gives these to the three
+# containers that read the configuration: start, init and setup.
+env:
+  - name: ZITADEL_EXTERNALDOMAIN
+    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: external_domain}}
+  - name: ZITADEL_DATABASE_POSTGRES_DATABASE
+    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: database}}
+  - name: ZITADEL_DATABASE_POSTGRES_USER_USERNAME
+    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: database}}
+  - name: ZITADEL_DATABASE_POSTGRES_USER_PASSWORD
+    valueFrom: {secretKeyRef: {name: zitadel-database-vault, key: password}}
+  # `init` connects as the role itself, to the database that already exists:
+  # with the same user, it skips creating the user, the database and the
+  # grant, and runs only Zitadel's own schema (../README.md, The database).
+  - name: ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME
+    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: database}}
+  - name: ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD
+    valueFrom: {secretKeyRef: {name: zitadel-database-vault, key: password}}
+  - name: ZITADEL_DATABASE_POSTGRES_ADMIN_EXISTINGDATABASE
+    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: database}}
+  - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_ADDRESS
+    valueFrom: {secretKeyRef: {name: zitadel-owner-vault, key: email}}
+  - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD
+    valueFrom: {secretKeyRef: {name: zitadel-owner-vault, key: password}}
+  - name: ZITADEL_FIRSTINSTANCE_TRUSTEDDOMAINS
+    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: internal_domain}}
+  - name: ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_SMTP_PASSWORD
+    valueFrom: {secretKeyRef: {name: zitadel-smtp-vault, key: api_key}}
+  - name: ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_FROM
+    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: smtp_from}}
+  - name: ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_FROMNAME
+    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: smtp_from_name}}
+
+login:
+  sessionCookieSecretName: zitadel-login-session-vault
+  # The chart makes the login client's key pair when this is empty, with
+  # `genSelfSignedCert`: Kustomize has no cluster to look it up in, so every
+  # render would rotate it and roll both Deployments. A Job makes it once
+  # (`login-key.yaml`) and the chart reads it.
+  loginServiceKeySecretName: zitadel-login-service-key
+  replicaCount: 1
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  # The chart reads the domain from `configmapConfig`, which stays empty here
+  # (the start container takes it from the same ConfigMap).
+  env:
+    - name: ZITADEL_EXTERNALDOMAIN
+      valueFrom: {configMapKeyRef: {name: zitadel-instance, key: external_domain}}
+  configMap:
+    annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
+  serviceAccount:
+    annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+  # Next.js writes its cache under /tmp.
+  extraVolumes:
+    - name: tmp
+      emptyDir: {sizeLimit: 128Mi}
+  extraVolumeMounts:
+    - name: tmp
+      mountPath: /tmp
