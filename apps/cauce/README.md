@@ -167,11 +167,65 @@ admits the namespace as an OTLP sender, as a Faro route and as a
 
 The namespace denies by default. The application's port 8080 is open to
 Traefik's pods alone; its pods and the migration's reach DNS, PostgreSQL's
-5432 and the collector's 4318, and nothing else.
+5432 and the collector's 4318, and nothing else; in staging, also Zitadel's
+8080 (Identity).
 
 ```sh
 kubectl -n cauce get pod -l app.kubernetes.io/name=cauce   # Ready
 curl -i https://cauce.0xc0.cc/healthz                      # 200
 ```
 
+## Identity
+
+Staging, and only staging for now, runs its own Zitadel, the identity provider
+the application's people sign in through (operator decision, 2026-12-04: one
+instance per product and per environment). It is the recipe in
+[`apps/cauce-zitadel`][recipe], included by `staging/kustomization.yaml` as a
+resource, so it is part of the `cauce-staging` Application, in its namespace:
+Zitadel, its Login UI (one replica each) and the database `cauce-id-staging`.
+How it is built, its sync order, the first instance, the console path and the
+in-cluster address are the recipe's README; what is this instance's is here.
+
+| | |
+|---|---|
+| Address | `https://cauce-id-staging.0xc0.cc`, public: the sign-in pages and OpenID Connect only, `noindex` |
+| Console | `https://cauce-id-staging.int.0xc0.cc/ui/console`, over WARP only, as `owner` |
+| From the application's pods | `http://zitadel.cauce-staging.svc.cluster.local:8080`, `Host: cauce-id-staging.0xc0.cc` |
+| Database | `cauce-id-staging`, its role of the same name, on the shared PostgreSQL |
+
+The operator writes its secrets (`vault`'s README, Writing or rotating a
+secret), all in mount `apps` under `cauce-staging/identity/`:
+
+| Path | Key | Read by |
+|---|---|---|
+| `masterkey` | `masterkey` | `zitadel-masterkey` (`cauce-zitadel/base/vault-secrets.yaml`): 32 characters, read at every start |
+| `database` | `password` | `zitadel-database`, and `platform/postgres` for the role's password; Zitadel restarts when it changes |
+| `login-session` | `secret` | `zitadel-login-session`: signs the Login UI's cookie; the Login UI restarts when it changes |
+| `owner` | `password` | `zitadel-owner`: the break-glass owner's password, read once, when the instance is first made |
+| `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read once, when the instance is first made |
+
+Mail goes out through Resend from `cauce-staging@0xc0.cc` ("Cauce (staging)").
+
+**The pin** is Zitadel's own, in `cauce-zitadel/overlays/staging/kustomization.yaml`
+(`images:`: Zitadel, the Login UI and the two tool images, each by tag and
+digest) and the chart's `version` in `cauce-zitadel/base/kustomization.yaml`,
+not in this `staging/kustomization.yaml`, whose `images:` and `release` the
+promoter reads. The operator moves it, by a PR of its own, staging first:
+nothing promotes it.
+
+**A rollback is a restore, never a downgrade.** Zitadel migrates its schema
+forward at each start and does not undo it, so an older version cannot run on a
+database a newer one has touched. To go back: scale Zitadel and the Login UI
+to zero, restore the last dump of `cauce-id-staging` (`postgres-dumps/`, nightly),
+and pin the version that dump was made with.
+
+**The master key is the one thing a dump cannot restore.** The dump holds the
+instance's encrypted data and not the key that opens it: it is in Vault only
+(`cauce-staging/identity/masterkey`), and a restore with another key leaves an
+instance that cannot decrypt its own keys. Vault is its only home.
+
+The machine key `iam-admin` expires on 2027-12-04 (recipe's README, The first
+instance).
+
 [github-apps]: https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos
+[recipe]: ../cauce-zitadel/README.md
