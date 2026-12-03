@@ -122,6 +122,23 @@ spec:
     transformation:
       excludeRaw: true
 ---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: cauce-staging-database
+  namespace: postgres
+spec:
+  vaultAuthRef: vault-secrets
+  type: kv-v2
+  mount: apps
+  path: cauce-staging/database
+  refreshAfter: 1h
+  destination:
+    name: cauce-staging-database-vault
+    create: true
+    transformation:
+      excludeRaw: true
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -213,6 +230,9 @@ spec:
             - name: cauce
               mountPath: /databases/cauce
               readOnly: true
+            - name: cauce-staging
+              mountPath: /databases/cauce-staging
+              readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -255,6 +275,12 @@ spec:
         - name: cauce
           secret:
             secretName: cauce-database-vault
+            items:
+              - key: password
+                path: password
+        - name: cauce-staging
+          secret:
+            secretName: cauce-staging-database-vault
             items:
               - key: password
                 path: password

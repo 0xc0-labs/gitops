@@ -12,7 +12,6 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: cauce-migrate
-  namespace: cauce
   annotations:
     argocd.argoproj.io/hook: Sync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
@@ -43,13 +42,19 @@ spec:
           envFrom:
             - configMapRef:
                 name: release
+            - configMapRef:
+                name: flags
           env:
             - name: PGHOST
               value: postgres.postgres.svc.cluster.local
             - name: PGDATABASE
-              value: cauce
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
             - name: PGUSER
-              value: cauce
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
@@ -85,6 +90,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: release
+            - configMapRef:
+                name: flags
             # One variable per login, SEED_PASSWORD_<login>.
             - secretRef:
                 name: cauce-demo-users-vault
@@ -93,9 +100,13 @@ spec:
             - name: PGHOST
               value: postgres.postgres.svc.cluster.local
             - name: PGDATABASE
-              value: cauce
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
             - name: PGUSER
-              value: cauce
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:

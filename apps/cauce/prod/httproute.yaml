@@ -1,54 +1,7 @@
-# This app's own headers (../README.md, Headers). No Content-Security-Policy:
-# the application sets its own.
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: security-headers
-  namespace: cauce
-spec:
-  headers:
-    frameDeny: true
-    permissionsPolicy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-    customResponseHeaders:
-      Cross-Origin-Opener-Policy: same-origin
-      Cross-Origin-Resource-Policy: same-origin
----
-# Per visitor: CF-Connecting-IP, since the public tunnel is the only way in.
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: rum-rate-limit
-  namespace: cauce
-spec:
-  rateLimit:
-    average: 1
-    period: 1s
-    burst: 20
-    sourceCriterion:
-      requestHeaderName: Cf-Connecting-Ip
----
-# Protects the application's one replica and its small database pool: each
-# request with a well-formed session cookie costs a pool read, valid or not.
-# Per visitor: CF-Connecting-IP, since X-Forwarded-For ends in the load
-# balancer's address, the same for everyone (../README.md, Client address).
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: api-rate-limit
-  namespace: cauce
-spec:
-  rateLimit:
-    average: 10
-    period: 1s
-    burst: 60
-    sourceCriterion:
-      requestHeaderName: Cf-Connecting-Ip
----
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: cauce
-  namespace: cauce
   annotations:
     gateway.0xc0.cc/public: "true"
 spec:

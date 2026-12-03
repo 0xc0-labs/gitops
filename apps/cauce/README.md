@@ -1,16 +1,35 @@
 # cauce
 
 The Rust API of 0xc0-labs/cauce, which serves its own single-page front: one
-image, one origin. Public at `https://cauce.0xc0.cc`, behind its own login,
-with no Cloudflare Access application in front (operator decision,
-2026-11-30; hosted provisionally). Its namespace is `cauce`, from `prod/`.
+image, one origin. Public, behind its own login, with no Cloudflare Access
+application in front (operator decision, 2026-11-30; hosted provisionally).
+Two instances of the same image, each an Argo CD application of its own:
+
+| | prod | staging |
+|---|---|---|
+| Application and namespace | `cauce`, from `prod/` | `cauce-staging`, from `staging/` |
+| Address | `https://cauce.0xc0.cc`, public | `https://cauce-staging.0xc0.cc`, public, and `X-Robots-Tag: noindex, nofollow` |
+| Replicas | 1, with a PodDisruptionBudget | 1, no PodDisruptionBudget |
+| Vault | `apps/cauce/*` | `apps/cauce-staging/*` |
+| Database | `cauce` | `cauce-staging` |
+
+`base/` holds what both share: the Deployment, the migration Job, the Vault
+secrets, the NetworkPolicies and the route's rate limits and headers. `prod/`
+and `staging/` add the namespace, the route, the pin and the flags. The
+database and its role are named after the namespace (`PGDATABASE` and
+`PGUSER` read it), and each Vault path starts with it: the overlay's
+`replacements` write it in. Both keep `OTEL_SERVICE_NAME=cauce`, told apart by
+`deployment.environment`.
+
+`CAUCE_DEMO`, in the `flags` ConfigMap of each overlay (outside `release`,
+which the promoter's pin check reads), is `true` in both for now.
 
 One Deployment `cauce` and its Service (80 to the port `http`, 8080), the
-Job `cauce-migrate`, a PodDisruptionBudget, an HTTPRoute and the
-NetworkPolicies. The data is in the shared PostgreSQL, database and role
-`cauce` (`platform/postgres`), dumped nightly with the others
-(`postgres-dumps/<database>`); the application has no volume of its own and
-writes nothing at run time (a 64Mi `emptyDir` at `/tmp`).
+Job `cauce-migrate`, a PodDisruptionBudget in prod, an HTTPRoute and the
+NetworkPolicies. The data is in the shared PostgreSQL (`platform/postgres`),
+dumped nightly with the others (`postgres-dumps/<database>`); the application
+has no volume of its own and writes nothing at run time (a 64Mi `emptyDir` at
+`/tmp`).
 
 ## One replica
 
@@ -27,12 +46,13 @@ of 1 on one pod would block every node drain.
 ## Before the first sync: the secrets
 
 Written in Vault by the operator (`vault`'s README, Writing or rotating a
-secret); nothing here holds a value:
+secret); nothing here holds a value. Each instance has its own, under its
+namespace (`<namespace>` is `cauce` or `cauce-staging`):
 
 | Path (mount `apps`) | Keys | Read by |
 |---|---|---|
-| `cauce/database` | `password` | `cauce-database` (`vault-secrets.yaml`), into `PGPASSWORD` of the Deployment and the migration. Generated, hex. The role `cauce` on the shared PostgreSQL: `platform/postgres` sets it; the Deployment restarts when it changes |
-| `cauce/demo-users` | `levantina`, `aceites`, `norvik`, `aurelia`, `meridian`, `pallas`, `admin` | `cauce-demo-users` (`vault-secrets.yaml`), into `cauce-demo-users-vault`, which the seed container of the migration Job takes. One password per login, each generated, hex; nothing restarts when one changes |
+| `<namespace>/database` | `password` | `cauce-database` (`base/vault-secrets.yaml`), into `PGPASSWORD` of the Deployment and the migration. Generated, hex. The role and database `<namespace>` on the shared PostgreSQL: `platform/postgres` sets it; the Deployment restarts when it changes |
+| `<namespace>/demo-users` | `levantina`, `aceites`, `norvik`, `aurelia`, `meridian`, `pallas`, `admin` | `cauce-demo-users` (`base/vault-secrets.yaml`), into `cauce-demo-users-vault`, which the seed container of the migration Job takes. One password per login, each generated, hex; nothing restarts when one changes |
 | `shared/ghcr-pull` | `username`, `password` | `ghcr-pull`, the image pull (`ghcr-pull-vault`); every private image's namespace reads it |
 
 The three are in wave 0, with the `vault-secrets` ServiceAccount and VaultAuth
@@ -45,9 +65,12 @@ grants it in the package's settings on GitHub.
 
 ## Upgrades
 
-Every merge to 0xc0-labs/cauce's `main` is a release, with no staging
-([`.github`'s README, Application repos][github-apps]). Its PR here moves the
-pin alone, in `prod/kustomization.yaml`, and merging it is prod's approval.
+The pin is each overlay's `kustomization.yaml`, never `base/`. Staging's
+follows every release candidate of 0xc0-labs/cauce (`vX.Y.Z-rc.N`), moved by
+the promoter's PR
+([`.github`'s README, Application repos][github-apps]); production's moves
+only by the operator's `release`, run on what staging runs, and merging its PR
+is prod's approval. Each PR moves the pin alone.
 
 ```yaml
 images:
@@ -58,12 +81,14 @@ configMapGenerator:
   - name: release
     literals:
       - APP_VERSION=<tag>
-      - APP_ENVIRONMENT=prod
+      - APP_ENVIRONMENT=<prod or staging>
 ```
 
-Until the application's first release, the pin is the `sha-<7>` tag its image
-job publishes. Every signal carries the version and the environment, from the
-`release` ConfigMap: `OTEL_RESOURCE_ATTRIBUTES`.
+Staging starts as `v0.0.0` and an all-zero digest: until the first release
+candidate its sync fails on the image. Never a version above that
+candidate's: the candidate job refuses to move a pin backwards. Every signal
+carries the version and the environment, from the `release` ConfigMap:
+`OTEL_RESOURCE_ATTRIBUTES`.
 
 The migrations and the seed run before each new version: `migrate.yaml` is a
 sync hook in wave 1 (two steps of the same image, see Seed users), after the
@@ -108,7 +133,7 @@ vault kv get -mount=apps -field=<login> cauce/demo-users
 
 The application limits failed logins per visitor address and reads it from
 the header `CLIENT_ADDRESS_HEADER` names, here `Cf-Connecting-Ip`
-(`prod/deployment.yaml`). Cloudflare writes it at its edge over whatever the
+(`base/deployment.yaml`). Cloudflare writes it at its edge over whatever the
 visitor sent, and the pod takes traffic from Traefik alone. `X-Forwarded-For`
 would not do: Traefik appends the load balancer's address there, the same for
 every visitor, and unset the application would count them all as one.
@@ -117,14 +142,14 @@ every visitor, and unset the application would count them all as one.
 
 Traefik sets the baseline on every entrypoint
 (`platform/traefik/security-headers.yaml`: HSTS, nosniff, Referrer-Policy)
-and this route adds its own (`security-headers` in `prod/httproute.yaml`: no
-framing, Permissions-Policy, COOP/CORP). The application sets its own
-Content-Security-Policy.
+and this route adds its own (`security-headers` in `base/middlewares.yaml`: no
+framing, Permissions-Policy, COOP/CORP); staging's adds `X-Robots-Tag:
+noindex, nofollow`. The application sets its own Content-Security-Policy.
 
 ## Rate limit
 
 `/api/` and `/ws` are limited per visitor (`Cf-Connecting-Ip`) by the
-`api-rate-limit` middleware in `prod/httproute.yaml`: 10 requests a second on
+`api-rate-limit` middleware in `base/middlewares.yaml`: 10 requests a second on
 average, burst 60. A visitor over it gets `429` from Traefik, before the
 request reaches the pod. The front's pages and static files are not limited.
 
