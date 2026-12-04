@@ -26,8 +26,11 @@ by `deployment.environment`.
 
 ### Shapes
 
-A shape is a directory of `base/` that an overlay includes as a resource, the
-way `staging` includes `zitadel`; a patch never deletes a base resource.
+A shape is a directory of `base/` that an overlay includes, the way `staging`
+includes `zitadel`; a patch never deletes a base resource. `single` and `api`
+are Kustomize components (`components:` in the overlay), not resources: each
+patches the restart target of `cauce-database` (`base/vault-secrets.yaml`) to
+the Deployment it runs, which a plain resource directory cannot reach.
 
 | Directory | Holds | Included by |
 |---|---|---|
@@ -138,7 +141,7 @@ namespace (`<namespace>` is `cauce` or `cauce-staging`):
 
 | Path (mount `apps`) | Keys | Read by |
 |---|---|---|
-| `<namespace>/database` | `password` | `cauce-database` (`base/vault-secrets.yaml`), into `PGPASSWORD` of the Deployment and the migration. Generated, hex. The role and database `<namespace>` on the shared PostgreSQL: `platform/postgres` sets it; the Deployment restarts when it changes |
+| `<namespace>/database` | `password` | `cauce-database` (`base/vault-secrets.yaml`), into `PGPASSWORD` of the Deployment and the migration. Generated, hex. The role and database `<namespace>` on the shared PostgreSQL: `platform/postgres` sets it; the Deployment (`cauce`, or `cauce-api` with two pieces) restarts when it changes |
 | `<namespace>/demo-users` | `levantina`, `aceites`, `norvik`, `aurelia`, `meridian`, `pallas`, `admin` | `cauce-demo-users` (`base/vault-secrets.yaml`), into `cauce-demo-users-vault`, which the seed container of the migration Job takes. One password per login, each generated, hex; nothing restarts when one changes |
 | `shared/ghcr-pull` | `username`, `password` | `ghcr-pull`, the image pull (`ghcr-pull-vault`); every private image's namespace reads it |
 
