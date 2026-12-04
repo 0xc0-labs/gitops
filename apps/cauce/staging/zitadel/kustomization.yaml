@@ -59,4 +59,7 @@ replacements:
       fieldPath: data.internal_domain
     targets:
       - select: {kind: HTTPRoute, name: zitadel-internal}
-        fieldPaths: [spec.hostnames.0]
+        fieldPaths:
+          - spec.hostnames.0
+          - spec.rules.0.filters.0.requestHeaderModifier.set.1.value
+          - spec.rules.1.filters.0.requestHeaderModifier.set.1.value

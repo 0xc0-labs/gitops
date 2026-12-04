@@ -467,10 +467,23 @@ password from Vault.
 Zitadel serves an instance by the host of the request. The internal route
 (`zitadel-internal`, on the `internal` listener, no `public` annotation)
 answers `cauce-id-staging.int.0xc0.cc`, which is a trusted domain of the
-instance (`FirstInstance.TrustedDomains`, from `internal_domain`), and sets
-`X-Zitadel-Instance-Host` to the instance's own domain so the instance is
-found. This is the second-trusted-host way, not the same name on the internal
+instance (`FirstInstance.TrustedDomains`, from `internal_domain`). It sets two
+headers on every rule and for both backends, the API and the Login UI:
+`X-Zitadel-Instance-Host`, the instance's own domain, so the instance is
+found, and `X-Zitadel-Public-Host`, the internal name, so the console and the
+discovery document name that host as their issuer and the person stays on it.
+This is the second-trusted-host way, not the same name on the internal
 gateway: the public name resolves to the public tunnel.
+
+Zitadel's [API reference][zitadel-trusted-domains] describes trusted domains
+as the ones "trusted to be used as public hosts", and its
+[advisory GHSA-pfrf-9r5f-73f5][zitadel-advisory] names `x-zitadel-instance-host`
+as the header a proxy sets to pick the instance. Neither page spells out
+`X-Zitadel-Public-Host`: that it sets the public host was checked against the
+Service, through a port-forward (gitops#902). With it, `environment.json` and
+`/.well-known/openid-configuration` name the internal host as issuer; without
+it the issuer is the public one, and the console's Content Security Policy
+blocks the discovery request.
 
 Not proven: that the console's sign-in completes through that host. The
 console is an OpenID Connect application of the instance, and its redirect
@@ -478,6 +491,9 @@ URIs are those the instance made for its own domains; if the trusted domain
 is not among them the sign-in ends in a redirect error. The first sign-in is
 the operator's. If it fails there, the fix is a redirect URI on the console
 application or the same name on the internal gateway, in a follow-up.
+
+[zitadel-trusted-domains]: https://zitadel.com/docs/reference/api/instance/zitadel.instance.v2.InstanceService.AddTrustedDomain
+[zitadel-advisory]: https://osv.dev/vulnerability/GHSA-pfrf-9r5f-73f5
 
 ### From inside the cluster
 
