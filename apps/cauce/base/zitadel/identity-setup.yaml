@@ -1,7 +1,280 @@
-# For the application's setup Job, which mounts the machine key Zitadel
-# writes (../../README.md, The first instance). Nothing uses it yet.
+# The application's identity setup (../../README.md, Identity setup): what the
+# instance keeps of Cauce, on every deploy. The ServiceAccount is the Job's
+# and Vault's role `<namespace>-identity-setup` admits it by name; it mounts no
+# token of the API's.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: identity-setup
 automountServiceAccountToken: false
+---
+# Three steps in order, each only if the one before succeeded: `issue` and
+# `confirm` are the application's image, and `store` is Vault's own client, so
+# the application's code never knows Vault and the bootstrap key and Vault's
+# token are never in the same container. Sync hook of wave 8, after the
+# instance's Deployments (6) and routes (7): the setup calls the provider's
+# API, and a failure here comes after the application's migration and
+# Deployments (1 to 3) and never holds them (#898). BeforeHookCreation, so
+# every sync runs it again; `backoffLimit: 0` makes a failed pod the end of the
+# run, never a second pod beside it, since the first administrator's two rows
+# are written in one statement that leaves a user behind if two runs race.
+# The deadline covers a first run, which makes everything.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cauce-identity-setup
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "8"
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cauce-identity-setup
+    spec:
+      serviceAccountName: identity-setup
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull-vault
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        # Lets the user read the bootstrap key's Secret, mode 0440.
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Issue: finds what exists, makes what is missing and changes only what
+        # differs. When it issues credentials it writes them to
+        # IDP_CREDENTIALS_FILE, readable by its user alone.
+        - name: issue
+          image: ghcr.io/0xc0-labs/cauce-api
+          args: ["identity-setup"]
+          envFrom:
+            - configMapRef:
+                name: release
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # The overlay replaces the host (replacements), from the
+            # ConfigMap `zitadel-instance`.
+            - name: IDP_ISSUER
+              value: https://issuer.invalid
+            - name: IDP_INTERNAL_URL
+              value: http://zitadel.$(NAMESPACE).svc.cluster.local:8080
+            - name: IDP_SETUP_KEY_FILE
+              value: /run/secrets/zitadel/iam-admin.json
+            - name: IDP_CREDENTIALS_FILE
+              value: /run/credentials/credentials.json
+            # The overlay replaces the host: the application's route.
+            - name: IDP_APP_ORIGIN
+              value: https://application.invalid
+            - name: IDP_STAFF_ORGANIZATION
+              value: Cauce staff
+            - name: IDP_FIRST_ADMINISTRATOR_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: zitadel-administrator-vault
+                  key: email
+            - name: IDP_SMTP_HOST
+              value: smtp.resend.com:587
+            - name: IDP_SMTP_TLS
+              value: "true"
+            - name: IDP_SMTP_USER
+              value: resend
+            - name: IDP_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: zitadel-smtp-vault
+                  key: api_key
+            - name: IDP_SMTP_SENDER_ADDRESS
+              valueFrom:
+                configMapKeyRef:
+                  name: zitadel-instance
+                  key: smtp_from
+            - name: IDP_SMTP_SENDER_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: zitadel-instance
+                  key: smtp_from_name
+            - name: PGHOST
+              value: postgres.postgres.svc.cluster.local
+            - name: PGDATABASE
+              value: $(NAMESPACE)
+            - name: PGUSER
+              value: $(NAMESPACE)
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cauce-database-vault
+                  key: password
+            # The shared PostgreSQL serves no TLS.
+            - name: PGSSLMODE
+              value: disable
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
+            - name: OTEL_SERVICE_NAME
+              value: cauce-api
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.version=$(APP_VERSION),deployment.environment=$(APP_ENVIRONMENT)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          # A short-lived Rust process that makes a few dozen calls, sized as
+          # the migration's.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: bootstrap-key
+              mountPath: /run/secrets/zitadel
+              readOnly: true
+            - name: credentials
+              mountPath: /run/credentials
+        # Store: the one step that holds Vault's token. The entrypoint is
+        # replaced by the shell so the image's own does not run as root.
+        # The token stays in a variable: the root filesystem is read-only. It
+        # prints no value and stops at the first failure.
+        - name: store
+          image: docker.io/hashicorp/vault
+          command:
+            - sh
+            - -euc
+            - |
+              if [ ! -s "$IDP_CREDENTIALS_FILE" ]; then
+                echo 'identity.store.nothing: no credentials were issued, nothing to store'
+                exit 0
+              fi
+              VAULT_TOKEN=$(vault write -field=token auth/kubernetes/login \
+                role="${NAMESPACE}-identity-setup" jwt=@/var/run/secrets/vault/token)
+              export VAULT_TOKEN
+              vault kv put -mount=apps "${NAMESPACE}/identity/credentials" \
+                @"$IDP_CREDENTIALS_FILE" >/dev/null
+              echo 'identity.store.done: credentials stored'
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: HOME
+              value: /tmp
+            # Vault inside the cluster is plain HTTP.
+            - name: VAULT_ADDR
+              value: http://vault-active.vault.svc.cluster.local:8200
+            - name: IDP_CREDENTIALS_FILE
+              value: /run/credentials/credentials.json
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: vault-token
+              mountPath: /var/run/secrets/vault
+              readOnly: true
+            - name: credentials
+              mountPath: /run/credentials
+      containers:
+        # Confirm: removes the service user's other keys and sets the marker,
+        # once the credentials are stored. With nothing issued it does nothing.
+        - name: confirm
+          image: ghcr.io/0xc0-labs/cauce-api
+          args: ["identity-setup", "--confirm-credentials"]
+          envFrom:
+            - configMapRef:
+                name: release
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # The overlay replaces the host, as in `issue`.
+            - name: IDP_ISSUER
+              value: https://issuer.invalid
+            - name: IDP_INTERNAL_URL
+              value: http://zitadel.$(NAMESPACE).svc.cluster.local:8080
+            - name: IDP_SETUP_KEY_FILE
+              value: /run/secrets/zitadel/iam-admin.json
+            - name: IDP_CREDENTIALS_FILE
+              value: /run/credentials/credentials.json
+            # Its configuration reads no database; these two are all it is given.
+            - name: PGHOST
+              value: postgres.postgres.svc.cluster.local
+            - name: PGDATABASE
+              value: $(NAMESPACE)
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
+            - name: OTEL_SERVICE_NAME
+              value: cauce-api
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.version=$(APP_VERSION),deployment.environment=$(APP_ENVIRONMENT)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: bootstrap-key
+              mountPath: /run/secrets/zitadel
+              readOnly: true
+            - name: credentials
+              mountPath: /run/credentials
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        # The file the first step writes and the other two read: in memory,
+        # never on a disk, and gone with the pod.
+        - name: credentials
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        # Written by the instance's setup Job (wave 5); `issue` and `confirm`
+        # mount it and `store` does not.
+        - name: bootstrap-key
+          secret:
+            secretName: iam-admin
+            defaultMode: 0440
+            items:
+              - key: iam-admin.json
+                path: iam-admin.json
+        # Audience `vault`, as the CMS's: Vault's role admits this
+        # ServiceAccount alone. Mounted by `store` alone.
+        - name: vault-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: vault
+                  expirationSeconds: 600
+                  path: token

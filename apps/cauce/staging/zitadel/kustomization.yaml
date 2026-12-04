@@ -28,6 +28,11 @@ images:
   - name: docker.io/alpine/k8s
     newTag: 1.36.4
     digest: sha256:358ddfc2d6ff3f00dd461dbd79aaa6d6738709f225b8da0945bb63bd4dbc304e
+  # Vault's own client, the version and digest Vault runs
+  # (platform/vault/values.yaml): the setup Job's `store` step.
+  - name: docker.io/hashicorp/vault
+    newTag: 2.0.4
+    digest: sha256:5be49781ecf78bfe775c5309c6a4d9f4e9e040b6c885c99eb2b12fb69855e1a2
   - name: docker.io/alpine/openssl
     newTag: 3.5.9
     digest: sha256:b5d60ce9b9a318fa4efda9b0cd2111fa1e536342072885e8e2ce37c40f653ed9
@@ -47,6 +52,12 @@ replacements:
       name: zitadel-instance
       fieldPath: data.external_domain
     targets:
+      # The setup Job's issuer, the instance's public address.
+      - select: {kind: Job, name: cauce-identity-setup}
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=issue].env.[name=IDP_ISSUER].value
+          - spec.template.spec.containers.[name=confirm].env.[name=IDP_ISSUER].value
+        options: {delimiter: /, index: 2}
       - select: {kind: HTTPRoute, name: zitadel}
         fieldPaths: [spec.hostnames.0]
       - select: {kind: HTTPRoute, name: zitadel-internal}

@@ -108,6 +108,9 @@ spec:
                   - cauce-migrate
                   # The staging's Zitadel, its init and setup Jobs included.
                   - zitadel
+                  # The application's identity setup Job
+                  # (apps/cauce/base/zitadel/identity-setup.yaml).
+                  - cauce-identity-setup
       ports:
         - protocol: TCP
           port: 5432

@@ -64,3 +64,13 @@ replacements:
           name: cauce-demo-users
         fieldPaths: [spec.path]
         options: {delimiter: /, index: 0}
+  # The setup Job's origin of the application, from its route.
+  - source:
+      kind: HTTPRoute
+      name: cauce
+      fieldPath: spec.hostnames.0
+    targets:
+      - select: {kind: Job, name: cauce-identity-setup}
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=issue].env.[name=IDP_APP_ORIGIN].value
+        options: {delimiter: /, index: 2}

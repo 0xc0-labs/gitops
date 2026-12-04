@@ -109,6 +109,7 @@ true.
 | 2 | the Deployment `cauce-api` |
 | 3 | the Deployment `cauce-web` |
 | 4 to 7 | Zitadel's own pieces (Identity, Sync order) |
+| 8 | the identity setup Job (Identity, Identity setup) |
 
 The front never calls an API older than itself: a version's API is ready before
 its front starts rolling.
@@ -359,7 +360,10 @@ reaches DNS and the collector's 4318 only: not PostgreSQL, not the API. The
 policies of `platform/postgres` and `staging/zitadel` that name Cauce's pods
 admit `cauce-api` too; `platform/postgres` admits it in `cauce-staging` alone,
 and production's own change adds it there. `cauce` stays in them while
-production runs the single piece.
+production runs the single piece. The identity setup Job's pods
+(`cauce-identity-setup`) reach DNS, Zitadel's 8080, PostgreSQL's 5432, Vault's
+8200 (`platform/vault` names them) and the collector's 4318, and nothing else
+(Identity setup).
 
 ```sh
 kubectl -n cauce get pod -l app.kubernetes.io/name=cauce   # Ready (prod)
@@ -392,7 +396,9 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 | `database` | `password` | `zitadel-database`, and `platform/postgres` for the role's password; Zitadel restarts when it changes |
 | `login-session` | `secret` | `zitadel-login-session`: signs the Login UI's cookie; the Login UI restarts when it changes |
 | `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made |
-| `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read once, when the instance is first made |
+| `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one |
+| `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's; read by the setup Job's first step alone |
+| `credentials` | `client_id`, `client_secret`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; nothing reads it yet (Identity setup) |
 
 Mail goes out through Resend from `cauce-staging@0xc0.cc` ("Cauce (staging)").
 
@@ -415,6 +421,13 @@ instance's encrypted data and not the key that opens it: it is in Vault only
 instance that cannot decrypt its own keys. Vault is its only home.
 
 The machine key `iam-admin` expires on 2027-12-04 (The first instance, below).
+
+**One path** (operator decision, 2026-12-04, recorded in the workspace's
+[`docs/design/platform.md`][design-platform]): the provider's first-instance
+settings are a seed with the minimum to start safely; the setup step keeps
+everything else of the instance on every deploy; an instance is never made
+again to change it. The seed is `base/zitadel/values.yaml`, the setup is
+Identity setup, below.
 
 ### Layout
 
@@ -509,6 +522,7 @@ Helm hook annotation and `base/zitadel/kustomization.yaml` makes the Jobs Sync h
 | 5 | `zitadel-setup`: the first instance, and the machine key into a Secret |
 | 6 | the Deployments `zitadel` and `zitadel-login` |
 | 7 | the routes `zitadel` and `zitadel-internal` |
+| 8 | `cauce-identity-setup`: the application's setup (Identity setup) |
 
 The instance's pieces come after the application's, so a broken one (a Job
 that fails, a route that does not resolve) stops the instance's later waves
@@ -516,7 +530,7 @@ and never the application's migration and Deployments: it keeps taking its
 release candidates while Zitadel is fixed (#898).
 
 Each Job is deleted before its creation (`BeforeHookCreation`), so every sync
-runs them again; all three are idempotent. The chart's cleanup Job, a Helm
+runs them again; all four are idempotent. The chart's cleanup Job, a Helm
 post-delete hook, is off: Argo CD never deletes a release.
 
 ### Backend protocols
@@ -560,17 +574,101 @@ The first start makes the instance from the configuration, once:
   application's setup step fails to sign, and a new key is made in the
   console and put in the same Secret. No pod of this recipe mounts it; the
   application's setup Job does, under the ServiceAccount `identity-setup`.
-- Sign-in by invitation: no self-registration, no public organizations.
-- SMTP through Resend, `smtp.resend.com:587` with STARTTLS, user `resend`,
-  the sender and its name from the ConfigMap, the key from Vault.
+- Sign-in by invitation: no self-registration, no public organizations
+  (`LoginPolicy.AllowRegister: false` and
+  `Restrictions.DisallowPublicOrgRegistration: true`). These two are the only
+  settings of the instance's defaults in the seed: they must hold from the
+  first second, and the setup checks them again on every deploy.
 
-All of it is read once. After the first start the instance keeps it in its
-database, so a change to the owner's password, the SMTP key or the sender in
-Vault or in this repository changes nothing: it is changed in the console, or
-the instance is made again.
+That is all the seed holds. All of it is read once: after the first start the
+instance keeps it in its database, so a change to the owner's password in
+Vault changes nothing; the console changes it. Everything else of the
+instance, the mail included, is the setup's (Identity setup), which keeps it
+on every deploy.
+
+**Why the mail is not in the seed.** Zitadel `v4.21.0` reads the first
+instance's SMTP credentials from `SMTPConfiguration.SMTP.PlainAuth`
+(`internal/notification/channels/smtp/config.go`; `internal/command/instance.go`,
+`setupSMTPSettings`), and the flat `SMTP.User` and `SMTP.Password` that the
+release's `cmd/defaults.yaml` documents are mapped by nothing, so an instance
+made with them stores its mail provider with no password: the console's
+"Test your SMTP settings" answers `input value cannot be nil (CRYPT-mNsQwe)`.
+Staging's instance was made that way. A nested key that `defaults.yaml` does
+not declare is also not overridable by an environment variable, so a seed
+could not carry the password without declaring it empty first. The setup sets
+the provider through the API, which is one path for a new instance and for
+this one, whose provider the setup's first run repairs.
 
 Zitadel sends from `cauce-staging@0xc0.cc`, itself on `0xc0.cc` because the
 domain's DMARC is strict (`adkim=s`, `aspf=s`).
+
+### Identity setup
+
+`base/zitadel/identity-setup.yaml`: the Job `cauce-identity-setup`, a Sync hook
+of wave 8, under the ServiceAccount `identity-setup`. It configures what is the
+application's in the instance, and keeps it: the project, its roles and its
+application, the staff organization and its first administrator, the sign-in
+rules and the mail provider with its credentials. It never deletes what it did
+not make. The application's code does not know Vault: its step writes the
+credentials it issues to a file, and a step that is not the application's
+stores them. Three steps, in order, each only if the one before succeeded:
+
+| Step | Container | Does |
+|---|---|---|
+| 1 `issue` | `cauce-api`, `identity-setup` | finds what exists, makes what is missing, changes only what differs; when it issues credentials, writes one JSON object of four texts to a file in memory, for its user alone |
+| 2 `store` | Vault's own client (the version and digest Vault runs) | logs in with the ServiceAccount's token and puts the file at `apps`, `<namespace>/identity/credentials`; with no file it says so and ends well |
+| 3 `confirm` | `cauce-api`, `identity-setup --confirm-credentials` | removes the service user's other keys and marks the credentials as stored; with nothing issued, it does nothing |
+
+The three run as the same user (`10001`) and share one directory in memory,
+`IDP_CREDENTIALS_FILE`. **Who holds what:**
+
+| | `issue` | `store` | `confirm` |
+|---|---|---|---|
+| The bootstrap key (Secret `iam-admin`) | yes | no | yes |
+| The ServiceAccount's token for Vault (audience `vault`) | no | yes | no |
+| The database's password, the mail's key, the administrator's address | yes | no | no |
+
+The pod mounts no token of the Kubernetes API. The role `<namespace>-identity-setup`
+(the `vault` repository) admits that ServiceAccount, with a token of five
+minutes and `create` and `update` on `apps/data/<namespace>/identity/credentials`
+and nothing that reads. Nothing reads that path yet: the API's variables come
+from it in the next step of this repository.
+
+**The hook.** Wave 8: after the instance's Deployments (6) and routes (7), since
+the setup calls the provider's API, and after the application's migration and
+Deployments (1 to 3). So its failure fails the sync, and Argo CD retries it, but
+every piece the application needs to roll has been applied before it runs: a new
+version of the application is deployed whether the Job succeeds or not (#898 is
+the precedent). It never runs two at once: an Application runs one sync at a
+time, `BeforeHookCreation` removes the last Job before the next, and
+`backoffLimit: 0` leaves no second pod of the same run, which matters because
+the first administrator's two rows are written in one statement that leaves a
+user behind if two runs race. `activeDeadlineSeconds: 600` ends a run that
+hangs. It does not stop the application from being deployed, and it does stop
+the sync from being green until it passes.
+
+**Reading its result.** The Job's logs, one container at a time:
+
+```sh
+kubectl -n cauce-staging logs job/cauce-identity-setup -c issue
+```
+
+Step 1 says, for each object, one of `identity.setup.found`,
+`identity.setup.created`, `identity.setup.changed` or
+`identity.setup.left_alone`, and ends with `identity.setup.finished` and its
+counts. A failure ends it with `identity.provisioning.incomplete` and the step
+it reached; a bad variable ends it with exit code 2, naming it. Step 2 prints
+`identity.store.done` or `identity.store.nothing`, and never a value. Step 3
+says it confirmed, or that there was nothing to confirm.
+
+**Changing something.** A setting of the instance is a value in this repository
+(the ConfigMap `zitadel-instance`, the Job's variables) or in Vault (`smtp`'s
+key, `administrator`'s address), and a deploy: the next sync runs the setup,
+which changes only what differs. The console is not where a setting that the
+setup keeps is changed: the next run puts it back.
+
+The first run also repairs staging's mail provider, which was made with no
+credentials (The first instance, above).
 
 ### The master key
 
@@ -668,5 +766,6 @@ its init and setup Jobs 50m and 128Mi, 512Mi limit (the setup Job runs the
 projections); the Login UI 50m and 128Mi, 256Mi limit. No CPU limit. They are set from what the instance uses once it runs, in a
 follow-up: nothing could be measured before the first sync.
 
+[design-platform]: https://github.com/0xc0-labs/workspace/blob/main/docs/design/platform.md
 [github-apps]: https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos
 [vault-secret]: https://github.com/0xc0-labs/vault/blob/main/README.md#writing-or-rotating-a-secret

@@ -3,7 +3,9 @@
 # from inside the namespace is the overlay's: it names the application's pods.
 #
 # Zitadel, its init and setup Jobs: PostgreSQL, the OpenTelemetry gateway and
-# Resend's SMTP.
+# Resend's SMTP. The application's setup Job (`identity-setup.yaml`) reaches
+# Zitadel by the overlay's policies, and PostgreSQL, Vault and the gateway by
+# the three at the end.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -198,3 +200,75 @@ spec:
       ports:
         - protocol: TCP
           port: 9464
+---
+# The setup Job's `issue` step writes the first administrator's two rows into
+# the application's database. `platform/postgres/network-policy.yaml` admits it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: identity-setup-to-postgres
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cauce-identity-setup
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: postgres
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# The `store` step logs in and writes with its own identity.
+# `platform/vault/network-policy.yaml` admits it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: identity-setup-to-vault
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cauce-identity-setup
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: vault
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vault
+              component: server
+      ports:
+        - protocol: TCP
+          port: 8200
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: identity-setup-otlp-to-collector
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cauce-identity-setup
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: opentelemetry
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: opentelemetry-collector
+              app.kubernetes.io/instance: opentelemetry.otel-gateway
+      ports:
+        - protocol: TCP
+          port: 4318

@@ -56,6 +56,14 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: artistlabco-com-cms
+        # Cauce's identity setup Job stores the credentials it issues with its
+        # own identity (apps/cauce/README.md, Identity setup).
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cauce-staging
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cauce-identity-setup
         # Matchmark's API signs its agent tokens with its Transit key.
         - namespaceSelector:
             matchLabels:
