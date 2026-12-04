@@ -19,9 +19,12 @@ resources:
   - identity-setup.yaml
   - login-key.yaml
 patches:
-  # Order of a sync: the Secrets, policies and routes (wave 0), the login key
-  # and the database schema (1), the first instance (2), then the two
-  # Deployments (3). Hooks of Argo CD, not of Helm (`values.yaml`).
+  # Order of a sync: the Secrets, policies and ServiceAccounts (wave 0), then
+  # the instance's own pieces from wave 3 on, after the application's
+  # migration hook and Deployment (waves 1 and 2): a failure here never holds
+  # the application's delivery (#898). The login key and the database schema
+  # (3), the first instance (4), the two Deployments (5), the routes (6).
+  # Hooks of Argo CD, not of Helm (`values.yaml`).
   - target: {kind: Job, name: zitadel-init}
     patch: |-
       apiVersion: batch/v1
@@ -31,7 +34,7 @@ patches:
         annotations:
           argocd.argoproj.io/hook: Sync
           argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
-          argocd.argoproj.io/sync-wave: "1"
+          argocd.argoproj.io/sync-wave: "3"
   - target: {kind: Job, name: zitadel-setup}
     patch: |-
       apiVersion: batch/v1
@@ -41,7 +44,7 @@ patches:
         annotations:
           argocd.argoproj.io/hook: Sync
           argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
-          argocd.argoproj.io/sync-wave: "2"
+          argocd.argoproj.io/sync-wave: "4"
       spec:
         template:
           spec:
@@ -66,8 +69,17 @@ patches:
       metadata:
         name: unused
         annotations:
-          argocd.argoproj.io/sync-wave: "3"
+          argocd.argoproj.io/sync-wave: "5"
       spec:
         template:
           spec:
             automountServiceAccountToken: false
+  # The routes resolve their backends only once the Services have endpoints.
+  - target: {kind: HTTPRoute}
+    patch: |-
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata:
+        name: unused
+        annotations:
+          argocd.argoproj.io/sync-wave: "6"

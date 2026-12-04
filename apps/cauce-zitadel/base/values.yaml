@@ -152,6 +152,11 @@ env:
     valueFrom: {configMapKeyRef: {name: zitadel-instance, key: smtp_from_name}}
 
 login:
+  service:
+    # Traefik's Gateway provider accepts `http`, `https`, `kubernetes.io/h2c`,
+    # `kubernetes.io/ws` and `kubernetes.io/wss` (v3.7.13, `httproute.go`) and
+    # refuses the chart's default, `kubernetes.io/http`, so no route resolves.
+    appProtocol: http
   sessionCookieSecretName: zitadel-login-session-vault
   # The chart makes the login client's key pair when this is empty, with
   # `genSelfSignedCert`: Kustomize has no cluster to look it up in, so every

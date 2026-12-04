@@ -46,14 +46,33 @@ Helm hook annotation and `base/kustomization.yaml` makes the Jobs Sync hooks:
 
 | Wave | What |
 |---|---|
-| 0 | the Secrets of Vault, the policies, the routes, the ServiceAccounts |
-| 1 | `zitadel-login-key` and `zitadel-init` |
-| 2 | `zitadel-setup`: the first instance, and the machine key into a Secret |
-| 3 | the Deployments `zitadel` and `zitadel-login` |
+| 0 | the Secrets of Vault, the policies, the ServiceAccounts |
+| 1, 2 | the application's own: its migration hook and its Deployment |
+| 3 | `zitadel-login-key` and `zitadel-init` |
+| 4 | `zitadel-setup`: the first instance, and the machine key into a Secret |
+| 5 | the Deployments `zitadel` and `zitadel-login` |
+| 6 | the routes `zitadel` and `zitadel-internal` |
+
+The instance's pieces come after the application's, so a broken one (a Job
+that fails, a route that does not resolve) stops the instance's later waves
+and never the application's migration and Deployment: it keeps taking its
+release candidates while Zitadel is fixed (#898).
 
 Each Job is deleted before its creation (`BeforeHookCreation`), so every sync
 runs them again; all three are idempotent. The chart's cleanup Job, a Helm
 post-delete hook, is off: Argo CD never deletes a release.
+
+## Backend protocols
+
+Traefik's Gateway provider (v3.7.13, `pkg/provider/kubernetes/gateway/httproute.go`)
+accepts no application protocol on a port but `http`, `https`,
+`kubernetes.io/h2c`, `kubernetes.io/ws` and `kubernetes.io/wss`, and a
+backend with another leaves its route `ResolvedRefs False`
+(`UnsupportedProtocol`). The chart 10.5.0 gives `zitadel-login` the
+`kubernetes.io/http` that Kubernetes defines but Traefik refuses, so
+`values.yaml` sets `login.service.appProtocol: http`. `zitadel`'s
+`kubernetes.io/h2c` is accepted and stays: the API serves gRPC and HTTP/2
+over cleartext.
 
 ## The database
 
