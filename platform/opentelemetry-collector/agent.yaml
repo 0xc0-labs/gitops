@@ -119,11 +119,12 @@ spec:
           # manifest's hash instead, 32, which the API does not know as a uid:
           # sent as `k8s.pod.uid` it would be a wrong association key.
           - type: move
-            if: len(attributes.uid) == 36
+            if: attributes.uid != nil and len(attributes.uid) == 36
             from: attributes.uid
             to: resource["k8s.pod.uid"]
             on_error: send
           - type: remove
+            if: attributes.uid != nil
             field: attributes.uid
             on_error: send
           # From the path, the one place that always says where a line comes
