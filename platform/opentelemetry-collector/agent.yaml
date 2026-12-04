@@ -106,7 +106,7 @@ spec:
           - id: extract_metadata_from_filepath
             type: regex_parser
             parse_from: attributes["log.file.path"]
-            regex: ^.*\/[^_]+_[^_]+_(?P<uid>[a-f0-9\-]{36})\/(?P<container>[^\/]+)\/
+            regex: ^.*\/(?P<namespace>[^_\/]+)_(?P<pod>[^_\/]+)_(?P<uid>[a-f0-9\-]{36}|[a-f0-9]{32})\/(?P<container>[^\/]+)\/
             cache:
               size: 128
           - type: move
@@ -115,12 +115,28 @@ spec:
           - type: move
             from: attributes.stream
             to: attributes["log.iostream"]
+          # A uid is 36 characters. A static pod's directory carries the
+          # manifest's hash instead, 32, which the API does not know as a uid:
+          # sent as `k8s.pod.uid` it would be a wrong association key.
           - type: move
+            if: len(attributes.uid) == 36
             from: attributes.uid
             to: resource["k8s.pod.uid"]
             on_error: send
-          # From the path, because the file is the one place that always says
-          # which container wrote the line: `service_name` falls back on it.
+          - type: remove
+            field: attributes.uid
+            on_error: send
+          # From the path, the one place that always says where a line comes
+          # from. k8sattributes finds no pod for a static pod by uid, so these
+          # are all its line has; `service_name` falls back on the container.
+          - type: move
+            from: attributes.namespace
+            to: resource["k8s.namespace.name"]
+            on_error: send
+          - type: move
+            from: attributes.pod
+            to: resource["k8s.pod.name"]
+            on_error: send
           - type: move
             from: attributes.container
             to: resource["k8s.container.name"]
