@@ -26,18 +26,18 @@ patches:
 # backwards. cauce-api and cauce-web are not used yet (workspace#337).
 images:
   - name: ghcr.io/0xc0-labs/cauce
-    newTag: v0.37.0-rc.13
-    digest: sha256:0f46dd3ca0125d726b496de953af2b814577da5d4059170249fe31269e85582b
+    newTag: v0.37.0-rc.14
+    digest: sha256:01130102c912592a1006eaa9368775c3f6d5deb25ba349f779c2e8c9d4f8bc7a
   - name: ghcr.io/0xc0-labs/cauce-api
-    newTag: v0.37.0-rc.13
-    digest: sha256:b5650586d3bbb6ed912a9b1965503e05f0b173dae7e6570c1a97f93960c1f89f
+    newTag: v0.37.0-rc.14
+    digest: sha256:02f1512da542fe049ffa249d6b14c01d1f703e309e0facac04e5b52531705c04
   - name: ghcr.io/0xc0-labs/cauce-web
-    newTag: v0.37.0-rc.13
-    digest: sha256:ca0a8a86383c7e1606f152292518e3bf574bd95ca6529769bfc0ae527c384ebe
+    newTag: v0.37.0-rc.14
+    digest: sha256:5d8bd6477135d0245d68218edc6a0073fb5252dee3bf3ccf8ea5129b90137b0d
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=v0.37.0-rc.13
+      - APP_VERSION=v0.37.0-rc.14
       - APP_ENVIRONMENT=staging
   # Outside `release`: the promoter's pin check reads that one alone.
   - name: flags
