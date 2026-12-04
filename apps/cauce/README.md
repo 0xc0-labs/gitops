@@ -471,7 +471,8 @@ An upgrade is a PR of its own, in this order:
 2. **The pull request.** It reads the release notes from the running version to
    the one pinned and lists what changes for this instance: keys the recipe sets
    (the chart's `env` and `base/zitadel/values.yaml`), schema migrations, Login V2
-   and the first-instance settings, and what the API the application calls
+   and the first-instance settings (the SMTP block above included: check again
+   that `SMTP.PlainAuth` is still where the release reads the credentials), and what the API the application calls
    changes or deprecates. It moves both images together, tag and digest, and
    shows the diff of `kustomize build --enable-helm apps/cauce/staging` against
    `main`: only the images.
@@ -562,12 +563,29 @@ The first start makes the instance from the configuration, once:
   application's setup Job does, under the ServiceAccount `identity-setup`.
 - Sign-in by invitation: no self-registration, no public organizations.
 - SMTP through Resend, `smtp.resend.com:587` with STARTTLS, user `resend`,
-  the sender and its name from the ConfigMap, the key from Vault.
+  the sender and its name from the ConfigMap, the key from Vault. The user and
+  the password go under `SMTPConfiguration.SMTP.PlainAuth` (`User`,
+  `Password`), the block v4.21.0 reads (`internal/notification/channels/smtp/config.go`,
+  `internal/command/instance.go`, `setupSMTPSettings`). The release's own
+  `cmd/defaults.yaml` still documents the flat `SMTP.User` and `SMTP.Password`,
+  which nothing maps: the instance is made with a provider that has no
+  password, and the console's test answers `input value cannot be nil
+  (CRYPT-mNsQwe)`. The password comes from the variable
+  `ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_SMTP_PLAINAUTH_PASSWORD` (`cmd/zitadel.go`:
+  the prefix `ZITADEL`, `.` replaced by `_`). Viper overrides only keys the
+  configuration declares, and `defaults.yaml` has no `PlainAuth`, so
+  `values.yaml` declares `Password` empty.
 
 All of it is read once. After the first start the instance keeps it in its
 database, so a change to the owner's password, the SMTP key or the sender in
 Vault or in this repository changes nothing: it is changed in the console, or
 the instance is made again.
+
+Staging's first instance was made with the flat form. It was repaired in the
+console, not made again: the SMTP provider's user `resend` and the key of
+`<namespace>/identity/smtp`, then the test. A new instance is proved the same
+way before anything depends on its mail: the console's «Test your SMTP
+settings» must send, with nothing typed by hand.
 
 Zitadel sends from `cauce-staging@0xc0.cc`, itself on `0xc0.cc` because the
 domain's DMARC is strict (`adkim=s`, `aspf=s`).
