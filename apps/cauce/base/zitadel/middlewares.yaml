@@ -1,0 +1,27 @@
+# What depends on this application (../../README.md, The public route): not to be
+# framed, not to be indexed. Zitadel sets its own Content-Security-Policy.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: zitadel-headers
+spec:
+  headers:
+    frameDeny: true
+    permissionsPolicy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+    customResponseHeaders:
+      X-Robots-Tag: noindex, nofollow
+---
+# Per visitor: CF-Connecting-IP, since X-Forwarded-For ends in the load
+# balancer's address, the same for everyone. A page of the Login UI loads
+# a few dozen files of its own: the burst is what one load costs.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: zitadel-rate-limit
+spec:
+  rateLimit:
+    average: 20
+    period: 1s
+    burst: 100
+    sourceCriterion:
+      requestHeaderName: Cf-Connecting-Ip

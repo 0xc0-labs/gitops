@@ -1,0 +1,62 @@
+# Cauce's staging Zitadel, in the application's namespace: `apps/cauce/staging`
+# includes this directory (../../README.md). The pins are Zitadel's own, here
+# and not in the application's `images:`, which the promoter reads.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cauce-staging
+resources:
+  - ../../base/zitadel
+  - network-policy.yaml
+configMapGenerator:
+  - name: zitadel-instance
+    literals:
+      - external_domain=cauce-id-staging.0xc0.cc
+      - internal_domain=cauce-id-staging.int.0xc0.cc
+      - database=cauce-id-staging
+      - smtp_from=cauce-staging@0xc0.cc
+      - smtp_from_name=Cauce (staging)
+images:
+  - name: ghcr.io/zitadel/zitadel
+    newTag: v4.19.2
+    digest: sha256:956a298405189a8f6cd4ec92e8828b1bd10caa7da8b139c39d251d7053e33784
+  - name: ghcr.io/zitadel/zitadel-login
+    newTag: v4.19.2
+    digest: sha256:ee98f024ddbebce788a7faf5a4b5571d20cbddf3bca8d3923091c424f2855737
+  - name: docker.io/wait4x/wait4x
+    newTag: "3.6"
+    digest: sha256:bec7ac18547781d854562c3729d3195c3880116d6758c49fdf4573ad58805f14
+  - name: docker.io/alpine/k8s
+    newTag: 1.36.4
+    digest: sha256:358ddfc2d6ff3f00dd461dbd79aaa6d6738709f225b8da0945bb63bd4dbc304e
+  - name: docker.io/alpine/openssl
+    newTag: 3.5.9
+    digest: sha256:b5d60ce9b9a318fa4efda9b0cd2111fa1e536342072885e8e2ce37c40f653ed9
+replacements:
+  # Each Vault path starts with the namespace (../../base/zitadel/vault-secrets.yaml).
+  - source:
+      kind: ServiceAccount
+      name: identity-setup
+      fieldPath: metadata.namespace
+    targets:
+      - select:
+          kind: VaultStaticSecret
+        fieldPaths: [spec.path]
+        options: {delimiter: /, index: 0}
+  - source:
+      kind: ConfigMap
+      name: zitadel-instance
+      fieldPath: data.external_domain
+    targets:
+      - select: {kind: HTTPRoute, name: zitadel}
+        fieldPaths: [spec.hostnames.0]
+      - select: {kind: HTTPRoute, name: zitadel-internal}
+        fieldPaths:
+          - spec.rules.0.filters.0.requestHeaderModifier.set.0.value
+          - spec.rules.1.filters.0.requestHeaderModifier.set.0.value
+  - source:
+      kind: ConfigMap
+      name: zitadel-instance
+      fieldPath: data.internal_domain
+    targets:
+      - select: {kind: HTTPRoute, name: zitadel-internal}
+        fieldPaths: [spec.hostnames.0]

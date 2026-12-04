@@ -23,7 +23,11 @@ What runs in the Kubernetes cluster, as manifests ArgoCD applies.
   directory per environment, each its own `Application`: `prod/` is
   `<application>`, in the namespace of that name; `staging/`, when it has
   one, is `<application>-staging`, in its own. What both share goes in
-  `base/`. Today: offby1-cc (the offby1.cc landing page), in prod alone, and
+  `base/`. A piece an environment adds to the application, such as Cauce's
+  Zitadel, is a subdirectory that no Application deploys: the recipe in
+  `base/<piece>/`, and each environment's own in `<env>/<piece>/`, which
+  the environment includes as a resource, so it lives in the application's
+  namespace (`apps/cauce/staging/zitadel`). Today: offby1-cc (the offby1.cc landing page), in prod alone, and
   artistlabco-com (the artist's site), in prod and staging, and cauce (a proof of concept), in prod and staging. Mautic is deployed once per site: `base/`, then a
   directory per site, `mautic-<site>` in the namespace of that name. An
   application sets `Prune=false` on what holds data alone, its Namespace and
@@ -157,9 +161,10 @@ kustomize build --enable-helm platform/<component> \
 
 An application renders the same way, one environment at a time:
 `apps/<application>/prod`, `apps/<application>/staging`, and Mautic's
-per-site directories, `apps/mautic/<site>`. CI renders exactly the set
-ArgoCD deploys: `platform/*`, `apps/*/prod`, `apps/*/staging` and
-`apps/mautic/*` (`.github/workflows/validate.yml`).
+per-site directories, `apps/mautic/<site>`. A piece such as
+`apps/cauce/staging/zitadel` renders through its environment. CI renders
+exactly the set ArgoCD deploys: `platform/*`, `apps/*/prod`,
+`apps/*/staging` and `apps/mautic/*` (`.github/workflows/validate.yml`).
 
 `kustomize` downloads the charts into `platform/<component>/charts/`, which
 git ignores: nothing is vendored.

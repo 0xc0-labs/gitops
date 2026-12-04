@@ -8,6 +8,8 @@ resources:
   - namespace.yaml
   - ../base
   - httproute.yaml
+  # The staging's own Zitadel, with a pin of its own (../README.md, Identity).
+  - zitadel
 patches:
   # Keeps the instance out of search results; the application already
   # refuses to be indexed (../README.md, Headers).
@@ -25,12 +27,12 @@ patches:
 # the candidate job refuses to move a pin backwards.
 images:
   - name: ghcr.io/0xc0-labs/cauce
-    newTag: v0.37.0-rc.4
-    digest: sha256:79e986b1382514c1f46a63ed3bb64a4b6980ceac001597795c56709cb53bdd74
+    newTag: v0.37.0-rc.6
+    digest: sha256:cc38f7a442a77b9a75b99663c945fa55120cd24dcc0335a99a4e32174c6f0820
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=v0.37.0-rc.4
+      - APP_VERSION=v0.37.0-rc.6
       - APP_ENVIRONMENT=staging
   # Outside `release`: the promoter's pin check reads that one alone.
   - name: flags

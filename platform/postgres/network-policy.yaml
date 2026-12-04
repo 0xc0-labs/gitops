@@ -105,6 +105,8 @@ spec:
                 values:
                   - cauce
                   - cauce-migrate
+                  # The staging's Zitadel, its init and setup Jobs included.
+                  - zitadel
       ports:
         - protocol: TCP
           port: 5432

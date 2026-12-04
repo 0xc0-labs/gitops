@@ -1,0 +1,85 @@
+# The recipe for one Zitadel instance beside its application (../../README.md).
+# A namespace and its `vault-secrets` VaultAuth, `default-deny` and `dns` come
+# from the application that includes an overlay of this.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+helmCharts:
+  - name: zitadel
+    repo: https://zitadel.github.io/zitadel-charts
+    version: 10.5.0
+    releaseName: zitadel
+    kubeVersion: "1.36.4"
+    valuesFile: values.yaml
+    skipTests: true
+resources:
+  - vault-secrets.yaml
+  - network-policy.yaml
+  - middlewares.yaml
+  - routes.yaml
+  - identity-setup.yaml
+  - login-key.yaml
+patches:
+  # Order of a sync: the Secrets, policies and ServiceAccounts (wave 0), then
+  # the instance's own pieces from wave 3 on, after the application's
+  # migration hook and Deployment (waves 1 and 2): a failure here never holds
+  # the application's delivery (#898). The login key and the database schema
+  # (3), the first instance (4), the two Deployments (5), the routes (6).
+  # Hooks of Argo CD, not of Helm (`values.yaml`).
+  - target: {kind: Job, name: zitadel-init}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: zitadel-init
+        annotations:
+          argocd.argoproj.io/hook: Sync
+          argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+          argocd.argoproj.io/sync-wave: "3"
+  - target: {kind: Job, name: zitadel-setup}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: zitadel-setup
+        annotations:
+          argocd.argoproj.io/hook: Sync
+          argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+          argocd.argoproj.io/sync-wave: "4"
+      spec:
+        template:
+          spec:
+            containers:
+              # kubectl keeps a cache under $HOME, and the root filesystem is
+              # read-only.
+              - name: zitadel-machinekey
+                env:
+                  - name: HOME
+                    value: /tmp
+                volumeMounts:
+                  - name: tmp
+                    mountPath: /tmp
+            volumes:
+              - name: tmp
+                emptyDir: {sizeLimit: 16Mi}
+  # Neither Deployment calls the API server.
+  - target: {kind: Deployment}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: unused
+        annotations:
+          argocd.argoproj.io/sync-wave: "5"
+      spec:
+        template:
+          spec:
+            automountServiceAccountToken: false
+  # The routes resolve their backends only once the Services have endpoints.
+  - target: {kind: HTTPRoute}
+    patch: |-
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata:
+        name: unused
+        annotations:
+          argocd.argoproj.io/sync-wave: "6"
