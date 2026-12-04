@@ -1,4 +1,4 @@
-# Zitadel chart values every instance of Cauce shares (../README.md). A
+# Zitadel chart values every instance of Cauce shares (../../README.md). A
 # kustomization cannot read a file outside its own directory, so nothing here
 # varies per instance: the overlay sets the ConfigMap `zitadel-instance`,
 # which the `env` below reads, and the image pins.
@@ -40,7 +40,7 @@ securityContext:
     drop: [ALL]
 
 replicaCount: 1
-# No initial estimate from use yet (../README.md, Resources).
+# No initial estimate from use yet (../../README.md, Resources).
 resources:
   requests: {cpu: 100m, memory: 256Mi}
   limits: {memory: 512Mi}
@@ -90,7 +90,7 @@ zitadel:
           # The password is the one in Vault: no change is asked of it.
           PasswordChangeRequired: false
         # The key the application's setup step uses. It expires: after that
-        # date a new key is made in the console (../README.md).
+        # date a new key is made in the console (../../README.md).
         Machine:
           Machine:
             Username: iam-admin
@@ -131,7 +131,7 @@ env:
     valueFrom: {secretKeyRef: {name: zitadel-database-vault, key: password}}
   # `init` connects as the role itself, to the database that already exists:
   # with the same user, it skips creating the user, the database and the
-  # grant, and runs only Zitadel's own schema (../README.md, The database).
+  # grant, and runs only Zitadel's own schema (../../README.md, The database).
   - name: ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME
     valueFrom: {configMapKeyRef: {name: zitadel-instance, key: database}}
   - name: ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD

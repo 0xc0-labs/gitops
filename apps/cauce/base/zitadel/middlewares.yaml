@@ -1,4 +1,4 @@
-# What depends on this application (../README.md, The public route): not to be
+# What depends on this application (../../README.md, The public route): not to be
 # framed, not to be indexed. Zitadel sets its own Content-Security-Policy.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware

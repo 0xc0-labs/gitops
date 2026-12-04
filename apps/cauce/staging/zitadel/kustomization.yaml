@@ -1,11 +1,11 @@
-# Cauce's staging instance, in the application's namespace: `apps/cauce/staging`
+# Cauce's staging Zitadel, in the application's namespace: `apps/cauce/staging`
 # includes this directory (../../README.md). The pins are Zitadel's own, here
 # and not in the application's `images:`, which the promoter reads.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: cauce-staging
 resources:
-  - ../../base
+  - ../../base/zitadel
   - network-policy.yaml
 configMapGenerator:
   - name: zitadel-instance
@@ -32,7 +32,7 @@ images:
     newTag: 3.5.9
     digest: sha256:b5d60ce9b9a318fa4efda9b0cd2111fa1e536342072885e8e2ce37c40f653ed9
 replacements:
-  # Each Vault path starts with the namespace (../../base/vault-secrets.yaml).
+  # Each Vault path starts with the namespace (../../base/zitadel/vault-secrets.yaml).
   - source:
       kind: ServiceAccount
       name: identity-setup

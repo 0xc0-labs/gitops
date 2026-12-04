@@ -1,4 +1,4 @@
-# The recipe for one Zitadel instance beside its application (../README.md).
+# The recipe for one Zitadel instance beside its application (../../README.md).
 # A namespace and its `vault-secrets` VaultAuth, `default-deny` and `dns` come
 # from the application that includes an overlay of this.
 apiVersion: kustomize.config.k8s.io/v1beta1

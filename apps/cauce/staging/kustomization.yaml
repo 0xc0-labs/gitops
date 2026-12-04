@@ -9,7 +9,7 @@ resources:
   - ../base
   - httproute.yaml
   # The staging's own Zitadel, with a pin of its own (../README.md, Identity).
-  - ../../cauce-zitadel/overlays/staging
+  - zitadel
 patches:
   # Keeps the instance out of search results; the application already
   # refuses to be indexed (../README.md, Headers).
