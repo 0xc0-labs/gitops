@@ -1,8 +1,18 @@
 # One piece, the image `cauce`: the API serving the front's files too.
 # Production runs it.
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
 resources:
   - network-policy.yaml
   - migrate.yaml
   - deployment.yaml
+patches:
+  # The restart target of the database password (../vault-secrets.yaml) is
+  # the Deployment this shape runs.
+  - target:
+      kind: VaultStaticSecret
+      name: cauce-database
+    patch: |-
+      - op: replace
+        path: /spec/rolloutRestartTargets/0/name
+        value: cauce
