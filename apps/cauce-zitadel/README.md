@@ -38,6 +38,18 @@ a change of its own on staging, which is also the first rehearsal of an
 upgrade. A chart upgrade is the `version` in `base/kustomization.yaml`, an
 image upgrade is the overlay's `images:`, and the two move apart.
 
+## Which image makes the login key
+
+`zitadel-login-key` has two containers because no one image has both tools:
+`alpine/k8s` brings `kubectl` and no `openssl` (it failed with `openssl: not
+found`, #900), and `alpine/openssl` brings `openssl` and no `kubectl`. The init
+container `make-key` (`alpine/openssl`) writes the pair into an `emptyDir`;
+`login-key` (`alpine/k8s`) stores it as the Secret, unless it exists. The
+binaries each pinned image holds were listed with `crane export <image> - |
+tar -t`: `usr/bin/openssl` in `alpine/openssl`, `usr/bin/kubectl` in
+`alpine/k8s` (the chart's `zitadel-machinekey` container calls `kubectl`), and
+`usr/bin/wait4x` in `wait4x/wait4x`.
+
 ## Sync order
 
 Argo CD hooks, not Helm's: Argo CD turns a Helm hook into a `PreSync`, which

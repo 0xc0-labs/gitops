@@ -58,6 +58,39 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # alpine/k8s has kubectl and no openssl, so the pair is made by an
+        # image that has openssl, into the volume the next container reads.
+        - name: make-key
+          image: docker.io/alpine/openssl
+          command:
+            - openssl
+            - req
+            - -x509
+            - -newkey
+            - rsa:2048
+            - -nodes
+            - -days
+            - "3650"
+            - -subj
+            - /CN=login-service
+            - -addext
+            - subjectAltName=DNS:login-service
+            - -keyout
+            - /tmp/tls.key
+            - -out
+            - /tmp/tls.crt
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
       containers:
         - name: login-key
           image: docker.io/alpine/k8s
@@ -72,9 +105,6 @@ spec:
                 echo 'zitadel-login-service-key exists, left as it is'
                 exit 0
               fi
-              openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
-                -subj /CN=login-service -addext subjectAltName=DNS:login-service \
-                -keyout /tmp/tls.key -out /tmp/tls.crt
               kubectl create secret tls zitadel-login-service-key \
                 --cert=/tmp/tls.crt --key=/tmp/tls.key
           resources:
