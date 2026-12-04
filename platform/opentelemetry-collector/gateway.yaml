@@ -109,6 +109,29 @@ spec:
                 name: k8s.pod.ip
           - sources:
               - from: connection
+      # A Kubernetes event, named after what reported it, with its level from
+      # its type and without the API's bookkeeping (README.md, How the gateway
+      # names an event). `body` is {type, object}: `type` is the watch's and
+      # `object.type` the event's own. `service.name` goes on the record first
+      # and `groupbyattrs/service_name` moves it to the resource.
+      transform/k8s_event:
+        error_mode: ignore
+        log_statements:
+          - context: log
+            statements:
+              - set(attributes["service.name"], body["object"]["reportingController"]) where IsMap(body) and IsMap(body["object"]) and IsString(body["object"]["reportingController"]) and body["object"]["reportingController"] != ""
+              - set(attributes["service.name"], body["object"]["deprecatedSource"]["component"]) where attributes["service.name"] == nil and IsMap(body) and IsMap(body["object"]) and IsMap(body["object"]["deprecatedSource"]) and IsString(body["object"]["deprecatedSource"]["component"]) and body["object"]["deprecatedSource"]["component"] != ""
+              - set(severity_number, SEVERITY_NUMBER_WARN) where IsMap(body) and IsMap(body["object"]) and body["object"]["type"] == "Warning"
+              - set(severity_text, "WARN") where severity_number == SEVERITY_NUMBER_WARN
+              - set(severity_number, SEVERITY_NUMBER_INFO) where IsMap(body) and IsMap(body["object"]) and body["object"]["type"] == "Normal"
+              - set(severity_text, "INFO") where severity_number == SEVERITY_NUMBER_INFO
+              - delete_key(body["object"]["metadata"], "managedFields") where IsMap(body) and IsMap(body["object"]) and IsMap(body["object"]["metadata"])
+      # The receiver puts the events of a namespace in one resource, whatever
+      # their reporter. The records that carry `service.name` move to a
+      # resource of that name; one without it stays as it arrives.
+      groupbyattrs/service_name:
+        keys:
+          - service.name
       batch:
         send_batch_size: 2000
         send_batch_max_size: 5000
@@ -222,7 +245,7 @@ spec:
           exporters: [otlp/tempo]
         logs/k8s_events:
           receivers: [k8sobjects/events]
-          processors: [memory_limiter, resourcedetection, attributes, k8sattributes, batch]
+          processors: [memory_limiter, resourcedetection, attributes, k8sattributes, transform/k8s_event, groupbyattrs/service_name, batch]
           exporters: [otlphttp/loki]
 ---
 # The name the applications use. The operator's own Service is
