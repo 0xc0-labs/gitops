@@ -220,11 +220,6 @@ spec:
               value: /run/secrets/zitadel/iam-admin.json
             - name: IDP_CREDENTIALS_FILE
               value: /run/credentials/credentials.json
-            # Its configuration reads no database; these two are all it is given.
-            - name: PGHOST
-              value: postgres.postgres.svc.cluster.local
-            - name: PGDATABASE
-              value: $(NAMESPACE)
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
             - name: OTEL_SERVICE_NAME
