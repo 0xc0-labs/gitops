@@ -106,7 +106,7 @@ spec:
           - id: extract_metadata_from_filepath
             type: regex_parser
             parse_from: attributes["log.file.path"]
-            regex: ^.*\/[^_]+_[^_]+_(?P<uid>[a-f0-9\-]{36})\/
+            regex: ^.*\/(?P<namespace>[^_\/]+)_(?P<pod>[^_\/]+)_(?P<uid>[a-f0-9\-]{36}|[a-f0-9]{32})\/(?P<container>[^\/]+)\/
             cache:
               size: 128
           - type: move
@@ -115,9 +115,32 @@ spec:
           - type: move
             from: attributes.stream
             to: attributes["log.iostream"]
+          # A uid is 36 characters. A static pod's directory carries the
+          # manifest's hash instead, 32, which the API does not know as a uid:
+          # sent as `k8s.pod.uid` it would be a wrong association key.
           - type: move
+            if: attributes.uid != nil and len(attributes.uid) == 36
             from: attributes.uid
             to: resource["k8s.pod.uid"]
+            on_error: send
+          - type: remove
+            if: attributes.uid != nil
+            field: attributes.uid
+            on_error: send
+          # From the path, the one place that always says where a line comes
+          # from. k8sattributes finds no pod for a static pod by uid, so these
+          # are all its line has; `service_name` falls back on the container.
+          - type: move
+            from: attributes.namespace
+            to: resource["k8s.namespace.name"]
+            on_error: send
+          - type: move
+            from: attributes.pod
+            to: resource["k8s.pod.name"]
+            on_error: send
+          - type: move
+            from: attributes.container
+            to: resource["k8s.container.name"]
             on_error: send
     processors:
       # In MiB, near 80% of the container's limit: the kernel must not kill
@@ -243,6 +266,15 @@ spec:
               - set(log.body, cache["rec"]["msg"]) where cache["org"] == true
               - delete_matching_keys(cache["rec"], "^(level|time|msg|name|trace_id|span_id|trace_flags|event_name)$") where cache["org"] == true
               - merge_maps(log.attributes, cache["rec"], "upsert") where cache["org"] == true
+      # A pod without `app.kubernetes.io/name`, such as RKE2's static pods,
+      # is named after its container: `kube-apiserver`, not `unknown_service`.
+      # After k8sattributes, which sets the label's name where there is one.
+      transform/service_name:
+        error_mode: ignore
+        log_statements:
+          - context: resource
+            statements:
+              - set(attributes["service.name"], attributes["k8s.container.name"]) where attributes["service.name"] == nil and attributes["k8s.container.name"] != nil
       # Mautic's worker banner, every five minutes. After k8sattributes, which
       # sets the namespace.
       filter/noise:
@@ -277,6 +309,7 @@ spec:
             - resourcedetection
             - attributes
             - k8sattributes
+            - transform/service_name
             - filter/noise
             - batch
           exporters: [otlphttp/loki]
