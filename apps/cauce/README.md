@@ -85,9 +85,11 @@ configMapGenerator:
       - APP_ENVIRONMENT=<prod or staging>
 ```
 
-Staging starts as `v0.0.0` and an all-zero digest: until the first release
-candidate its sync fails on the image. Never a version above that
-candidate's: the candidate job refuses to move a pin backwards. Every signal
+While the application moves to two pieces, `cauce-api` and `cauce-web`
+(0xc0-labs/workspace#337), each pin holds three images, `cauce`, `cauce-api`
+and `cauce-web`, all at the overlay's version; the last two are not used yet.
+Never a version above the candidate's: the candidate job refuses to move a
+pin backwards. Every signal
 carries the version and the environment, from the `release` ConfigMap:
 `OTEL_RESOURCE_ATTRIBUTES`.
 

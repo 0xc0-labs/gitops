@@ -14,6 +14,13 @@ images:
   - name: ghcr.io/0xc0-labs/cauce
     newTag: v0.36.1
     digest: sha256:b5e2908227ff651b8b2e2b4a4d4c4e75295c32762c4078a302f33801f70655ae
+  # cauce-api and cauce-web: placeholders until production runs the two pieces (workspace#337).
+  - name: ghcr.io/0xc0-labs/cauce-api
+    newTag: v0.36.1
+    digest: sha256:b5650586d3bbb6ed912a9b1965503e05f0b173dae7e6570c1a97f93960c1f89f
+  - name: ghcr.io/0xc0-labs/cauce-web
+    newTag: v0.36.1
+    digest: sha256:7a2653838aba6f8db81e77e3413347b46018a60cfb7033bc828736c76788a270
 configMapGenerator:
   - name: release
     literals:
