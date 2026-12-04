@@ -45,6 +45,27 @@ The agent keeps how far it read each file in `/var/lib/otelcol` on the node
 without it, the agent read every file again and Loki rejected the old lines as
 "too far behind". With no offset (a node's first run) it starts at the end.
 
+## How the agent names a record
+
+Loki indexes `service.name` as `service_name`, and a record without one
+arrives as `unknown_service`. The agent sets it by one rule, for every pod:
+
+1. The pod's `app.kubernetes.io/name` label, which `k8sattributes` copies.
+2. Failing that, the container's name (`k8s.container.name`), by
+   `transform/service_name`.
+
+The container name comes from the log file's own path
+(`/var/log/pods/<namespace>_<pod>_<uid>/<container>/`), which always has it,
+so it needs no label and no list: RKE2's static pods, which carry no
+`app.kubernetes.io/name`, arrive as `kube-apiserver`, `kube-controller-manager`
+and so on. A pod with the label keeps its name, since the rule only fills a
+missing one. A pod with several containers and no label gets one name per
+container, which tells a sidecar's lines from the main container's.
+
+The gateway does not apply it: it has no container name to take. Its records
+come from a sender's SDK, which names itself, or from the Kubernetes events,
+which belong to no container.
+
 ## Faro
 
 The sites' browsers send RUM with Grafana's Faro SDK, as JSON, to the contrib
