@@ -337,12 +337,44 @@ VaultAuth, `default-deny` and `dns` policies in that namespace.
 ### Why the chart is pinned where it is
 
 The chart is `zitadel` 10.5.0, the latest stable (11.0.0 is still in beta),
-and `staging/zitadel` pins both images to v4.19.2, its appVersion: the first
-instance is made by the combination the chart's authors released and tried
-together. v4.21.0 is the product's current stable release and comes next, as
-a change of its own on staging, which is also the first rehearsal of an
-upgrade. A chart upgrade is the `version` in `base/zitadel/kustomization.yaml`, an
-image upgrade is `staging/zitadel`'s `images:`, and the two move apart.
+and `staging/zitadel` pins both images to v4.21.0, the product's current stable
+release. The first instance was made with v4.19.2, the chart's appVersion: the
+combination its authors released and tried together. v4.21.0 followed as a
+change of its own, the first rehearsal of an upgrade. The chart did not need to
+move: the notes from v4.19.2 to v4.21.0 rename or remove no key the recipe sets,
+and `cmd/initialise` is identical in both, so the `init` that runs with no
+superuser does not change. A chart upgrade is the `version` in
+`base/zitadel/kustomization.yaml`, an image upgrade is `staging/zitadel`'s
+`images:`, and the two move apart.
+
+### Upgrading Zitadel
+
+An upgrade is a PR of its own, in this order:
+
+1. **The dump.** Right before the merge, a dump of `cauce-id-staging` that
+   completes, since the schema only moves forward (A rollback is a restore,
+   above):
+
+   ```sh
+   kubectl -n postgres create job --from=cronjob/postgres-dumps cauce-id-dump-before-upgrade
+   kubectl -n postgres wait --for=condition=complete --timeout=300s job/cauce-id-dump-before-upgrade
+   kubectl -n postgres logs job/cauce-id-dump-before-upgrade | grep 'dumped cauce-id-staging$'
+   ```
+
+2. **The pull request.** It reads the release notes from the running version to
+   the one pinned and lists what changes for this instance: keys the recipe sets
+   (the chart's `env` and `base/zitadel/values.yaml`), schema migrations, Login V2
+   and the first-instance settings, and what the API the application calls
+   changes or deprecates. It moves both images together, tag and digest, and
+   shows the diff of `kustomize build --enable-helm apps/cauce/staging` against
+   `main`: only the images.
+3. **The proofs.** Before the merge, that the new images hold what the recipe
+   calls by name (`crane export <image> - | tar -t`: `app/zitadel` in the
+   Zitadel image, `app/entrypoint.sh` and `usr/local/bin/node` in the Login UI's,
+   with the same user and entrypoint as the running version). After the sync:
+   `zitadel` and `zitadel-login` ready on the new images, `zitadel-setup`
+   completed, the discovery document and the sign-in page answering on the public
+   address, the console answering over WARP, and no error in the pods' logs.
 
 ### Which image makes the login key
 
