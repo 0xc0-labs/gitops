@@ -111,11 +111,13 @@ The image is private, pulled with `ghcr-pull-vault`.
 
 Production starts over with the administrator alone, as with `CAUCE_DEMO=false`
 on a new database. The events table only admits appends, so emptying is a new
-database, not a delete. Order against the flag: the PR that sets
-`CAUCE_DEMO=false` merges first, and these steps run right after its sync.
-The reverse would run `CAUCE_DEMO=true` against an empty database, and the
-seed would write the demo again. The commands touch the database `cauce`
-alone.
+database, not a delete. Order against the flag: `CAUCE_DEMO=false` is set in
+production before the release that reads it. Production runs v0.36.1, which
+does not read the variable, so setting it changes nothing there but one
+restart of the pod. These steps run when the operator's release brings to
+production the first version that reads the flag, right after that
+promotion's sync. Emptying before that release would have the old image seed
+the demo again. The commands touch the database `cauce` alone.
 
 1. A dump first, and wait for it to complete (it dumps every database; the
    file is `postgres-dumps/cauce/<date>.sql.gz` on the dumps volume):
