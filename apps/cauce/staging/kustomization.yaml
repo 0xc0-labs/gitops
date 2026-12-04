@@ -27,12 +27,12 @@ patches:
 # the candidate job refuses to move a pin backwards.
 images:
   - name: ghcr.io/0xc0-labs/cauce
-    newTag: v0.37.0-rc.10
-    digest: sha256:430ad43edfb48331d859b49e96c388cce10efb9a117f0b52c2dd9b8539a638cf
+    newTag: v0.37.0-rc.11
+    digest: sha256:ee8eaff8c3216b7ee79310265d709b0910e90832d7be899ffffad669125c7cc8
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=v0.37.0-rc.10
+      - APP_VERSION=v0.37.0-rc.11
       - APP_ENVIRONMENT=staging
   # Outside `release`: the promoter's pin check reads that one alone.
   - name: flags
