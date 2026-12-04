@@ -1,5 +1,5 @@
 # For the application's setup Job, which mounts the machine key Zitadel
-# writes (../README.md, The first instance). Nothing uses it yet.
+# writes (../../README.md, The first instance). Nothing uses it yet.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

@@ -49,7 +49,7 @@ spec:
 # The operator's way to the console, over WARP only: the internal listener, a
 # `*.int.0xc0.cc` name, and no `public` annotation. Zitadel finds its instance
 # by the request's host, so the route names the instance and the host is a
-# trusted domain of it (../README.md, The console).
+# trusted domain of it (../../README.md, The console).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
