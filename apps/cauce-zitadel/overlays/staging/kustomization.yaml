@@ -28,6 +28,9 @@ images:
   - name: docker.io/alpine/k8s
     newTag: 1.36.4
     digest: sha256:358ddfc2d6ff3f00dd461dbd79aaa6d6738709f225b8da0945bb63bd4dbc304e
+  - name: docker.io/alpine/openssl
+    newTag: 3.5.9
+    digest: sha256:b5d60ce9b9a318fa4efda9b0cd2111fa1e536342072885e8e2ce37c40f653ed9
 replacements:
   # Each Vault path starts with the namespace (../../base/vault-secrets.yaml).
   - source:
