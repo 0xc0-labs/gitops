@@ -69,7 +69,46 @@ container's.
 
 The gateway does not apply it: it has no container name to take. Its records
 come from a sender's SDK, which names itself, or from the Kubernetes events,
-which belong to no container.
+which belong to no container and are named as the next section says.
+
+## How the gateway names an event
+
+The `k8sobjects/events` receiver (`events.k8s.io`, `watch`) turns each event
+into a log record whose body is `{type, object}`: `type` is the watch's
+(`ADDED`, `MODIFIED`, `DELETED`) and `object` the event itself. Nothing names
+it, so Loki showed `unknown_service`, with no level. In
+`logs/k8s_events`, `transform/k8s_event` and `groupbyattrs/service_name` run
+after `k8sattributes`:
+
+1. **Name.** `service.name` is `object.reportingController`, and for an event
+   written through the older API, which has none, `object.deprecatedSource.component`.
+   It comes from the event: no list of components. An event with neither is
+   left as it arrives.
+2. **One name per record.** Loki makes its `service_name` label from the
+   resource, and the receiver groups the events of a namespace under one
+   resource (`unstructuredListToLogData`), so two reporters' events of one
+   namespace would share a name. `transform/k8s_event` therefore sets
+   `service.name` as an attribute of the record, and `groupbyattrs` with
+   `keys: [service.name]` re-associates each record to a resource that carries
+   it, as its README describes. The records without it stay where they were.
+   Watch mode hands over one event at a time, so today the grouping is the
+   same as the receiver's; the rule holds if that changes.
+3. **Level.** `object.type` `Warning` is `WARN` (`SEVERITY_NUMBER_WARN`) and
+   `Normal` is `INFO` (`SEVERITY_NUMBER_INFO`), OpenTelemetry's numbers and
+   texts, which Loki shows as the level.
+4. **Line.** `object.metadata.managedFields` is deleted from the body: it is
+   the API's record of who set each field, and nothing in this repository
+   reads it.
+
+Read for the collector this cluster runs (contrib 0.160.0, `v0.160.0` of
+`opentelemetry-collector-contrib`): `receiver/k8sobjectsreceiver`
+(`unstructured_to_logdata.go`), `processor/groupbyattrsprocessor` (README) and
+the transform processor's OTTL functions (`pkg/ottl/ottlfuncs`: `set`,
+`delete_key`, `IsMap`, `IsString`). No session can run the collector here, so
+the proof is Grafana's, after the sync, over the last hour:
+`{service_name="unknown_service"}` is empty; `{k8s_resource_name="events"}`
+shows several `service_name`s and both levels; a line has no `managedFields`;
+and the gateway's log has no error after its start.
 
 ## Faro
 
