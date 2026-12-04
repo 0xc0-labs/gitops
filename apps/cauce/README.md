@@ -22,7 +22,8 @@ database and its role are named after the namespace (`PGDATABASE` and
 `deployment.environment`.
 
 `CAUCE_DEMO`, in the `flags` ConfigMap of each overlay (outside `release`,
-which the promoter's pin check reads), is `true` in both for now.
+which the promoter's pin check reads), is `false` in prod, which starts with
+the administrator alone, and `true` in staging, which holds the demo.
 
 One Deployment `cauce` and its Service (80 to the port `http`, 8080), the
 Job `cauce-migrate`, a PodDisruptionBudget in prod, an HTTPRoute and the
@@ -105,6 +106,89 @@ To roll back, revert the release's PR: the previous pin comes back, and with
 it the previous digest. A migration that already ran is not undone.
 
 The image is private, pulled with `ghcr-pull-vault`.
+
+## Emptying production's database
+
+Production starts over with the administrator alone, as with `CAUCE_DEMO=false`
+on a new database. The events table only admits appends, so emptying is a new
+database, not a delete. Order against the flag: `CAUCE_DEMO=false` is set in
+production before the release that reads it. Production runs v0.36.1, which
+does not read the variable, so setting it changes nothing there but one
+restart of the pod. These steps run when the operator's release brings to
+production the first version that reads the flag, right after that
+promotion's sync. Emptying before that release would have the old image seed
+the demo again. The commands touch the database `cauce` alone.
+
+1. A dump first, and wait for it to complete (it dumps every database; the
+   file is `postgres-dumps/cauce/<date>.sql.gz` on the dumps volume):
+
+   ```sh
+   kubectl -n postgres create job --from=cronjob/postgres-dumps cauce-dump-before-empty
+   kubectl -n postgres wait --for=condition=complete --timeout=300s job/cauce-dump-before-empty
+   kubectl -n postgres logs job/cauce-dump-before-empty | grep 'dumped cauce$'
+   ```
+
+2. Drop and recreate the database with its owner, from the PostgreSQL pod
+   over its local socket (no password on a command line). Not through
+   `platform/postgres`' `postgres-databases` job: it is a `PostSync` hook of
+   the `postgres` application, which would need a sync of every database
+   there to run, and it does not drop anything. `FORCE` closes the
+   application's open sessions. Nothing is paused: the pod stays up and
+   answers errors until step 4 ends.
+
+   ```sh
+   kubectl -n postgres exec postgres-0 -c postgres -- \
+     psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+       -c 'DROP DATABASE cauce WITH (FORCE)' \
+       -c 'CREATE DATABASE cauce OWNER cauce ENCODING '"'"'UTF8'"'"''
+   ```
+
+3. Sync the application `cauce`, which runs the `Sync` hook (the migrations
+   and the seed) though nothing is out of sync. The previous Job is deleted
+   first, so the wait cannot return on its completed copy:
+
+   ```sh
+   kubectl -n cauce delete job/cauce-migrate --ignore-not-found
+   kubectl -n argocd patch application cauce --type merge -p '{"operation":{"sync":{"prune":true}}}'
+   until kubectl -n cauce get job/cauce-migrate >/dev/null 2>&1; do sleep 2; done
+   kubectl -n cauce wait --for=condition=complete --timeout=300s job/cauce-migrate
+   ```
+
+4. Restart the Deployment, so the pod holds nothing in memory from the old
+   database (its settings, its open auctions), and wait for the rollout:
+
+   ```sh
+   kubectl -n cauce rollout restart deployment/cauce
+   kubectl -n cauce rollout status deployment/cauce --timeout=300s
+   ```
+
+   Production answers errors from step 2 to the end of this step: a few
+   minutes, the time of the migration Job and one rollout.
+
+5. Check the result:
+
+   ```sh
+   kubectl -n cauce logs job/cauce-migrate -c seed \
+     | grep -oE '"cauce\.login":"[^"]*"|"cauce\.users":[0-9]+|"msg":"seeded( user)?"'
+   kubectl -n cauce get pod -l app.kubernetes.io/name=cauce # Ready
+   curl -i https://cauce.0xc0.cc/healthz                    # 200
+   ```
+
+   The first command prints the seed's records reduced to their login, user
+   count and message, and nothing else (the seed logs logins, never a value).
+   With `CAUCE_DEMO=false` on a new database, the only `seeded user` record
+   is the one for `"cauce.login":"admin"`, and the last record, `seeded`,
+   carries `"cauce.users":1`. Any other login means the demo was seeded.
+
+   The administrator signs in at `https://cauce.0xc0.cc` with the password
+   the operator wrote at `apps/cauce/demo-users`, key `admin`
+   ([`vault`'s README, Writing or rotating a secret][vault-secret]). No
+   command here reads a secret's value. Any demo login must be refused.
+
+Do not roll production back to an image older than the release that carries
+0xc0-labs/cauce#187 once a settings version has been written with it: that
+release leaves the removed market columns of `admin_settings` empty, and an
+older image reads them as required.
 
 ## Seed users
 
@@ -430,3 +514,4 @@ projections); the Login UI 50m and 128Mi, 256Mi limit. No CPU limit. They are se
 follow-up: nothing could be measured before the first sync.
 
 [github-apps]: https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos
+[vault-secret]: https://github.com/0xc0-labs/vault/blob/main/README.md#writing-or-rotating-a-secret

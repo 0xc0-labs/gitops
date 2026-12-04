@@ -22,7 +22,7 @@ configMapGenerator:
   # Outside `release`: the promoter's pin check reads that one alone.
   - name: flags
     literals:
-      - CAUCE_DEMO=true
+      - CAUCE_DEMO=false
 # Each Vault path starts with the namespace (../base/vault-secrets.yaml).
 replacements:
   - source:
