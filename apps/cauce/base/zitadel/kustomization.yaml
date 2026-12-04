@@ -20,10 +20,10 @@ resources:
   - login-key.yaml
 patches:
   # Order of a sync: the Secrets, policies and ServiceAccounts (wave 0), then
-  # the instance's own pieces from wave 3 on, after the application's
-  # migration hook and Deployment (waves 1 and 2): a failure here never holds
-  # the application's delivery (#898). The login key and the database schema
-  # (3), the first instance (4), the two Deployments (5), the routes (6).
+  # the instance's own pieces from wave 4 on, after the application's
+  # migration hook and its two Deployments (waves 1 to 3): a failure here never
+  # holds the application's delivery (#898). The login key and the database
+  # schema (4), the first instance (5), the two Deployments (6), the routes (7).
   # Hooks of Argo CD, not of Helm (`values.yaml`).
   - target: {kind: Job, name: zitadel-init}
     patch: |-
@@ -34,7 +34,7 @@ patches:
         annotations:
           argocd.argoproj.io/hook: Sync
           argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
-          argocd.argoproj.io/sync-wave: "3"
+          argocd.argoproj.io/sync-wave: "4"
   - target: {kind: Job, name: zitadel-setup}
     patch: |-
       apiVersion: batch/v1
@@ -44,7 +44,7 @@ patches:
         annotations:
           argocd.argoproj.io/hook: Sync
           argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
-          argocd.argoproj.io/sync-wave: "4"
+          argocd.argoproj.io/sync-wave: "5"
       spec:
         template:
           spec:
@@ -69,7 +69,7 @@ patches:
       metadata:
         name: unused
         annotations:
-          argocd.argoproj.io/sync-wave: "5"
+          argocd.argoproj.io/sync-wave: "6"
       spec:
         template:
           spec:
@@ -82,4 +82,4 @@ patches:
       metadata:
         name: unused
         annotations:
-          argocd.argoproj.io/sync-wave: "6"
+          argocd.argoproj.io/sync-wave: "7"

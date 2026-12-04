@@ -1,4 +1,4 @@
-# The migrations and the seed (../README.md, Upgrades): a sync hook in wave 1,
+# The migrations and the seed (../../README.md, Upgrades): a sync hook in wave 1,
 # after the namespace, the secrets and the policies (wave 0) and before the
 # Deployment (wave 2). Two steps from one image, which has no shell: `migrate`
 # as an init container, then `seed` as the container, which alone takes the
@@ -37,7 +37,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: migrate
-          image: ghcr.io/0xc0-labs/cauce
+          image: ghcr.io/0xc0-labs/cauce-api
           args: ["migrate"]
           envFrom:
             - configMapRef:
@@ -66,7 +66,7 @@ spec:
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
             - name: OTEL_SERVICE_NAME
-              value: cauce
+              value: cauce-api
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.version=$(APP_VERSION),deployment.environment=$(APP_ENVIRONMENT)
           securityContext:
@@ -85,7 +85,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: seed
-          image: ghcr.io/0xc0-labs/cauce
+          image: ghcr.io/0xc0-labs/cauce-api
           args: ["seed"]
           envFrom:
             - configMapRef:
@@ -118,7 +118,7 @@ spec:
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
             - name: OTEL_SERVICE_NAME
-              value: cauce
+              value: cauce-api
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.version=$(APP_VERSION),deployment.environment=$(APP_ENVIRONMENT)
           securityContext:

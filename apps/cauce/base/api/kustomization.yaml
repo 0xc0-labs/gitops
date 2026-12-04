@@ -1,0 +1,8 @@
+# The API alone, the image `cauce-api`, with the migration hook (the same image:
+# `serve`, `migrate` and `seed`). It serves no file: `../web` does.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - network-policy.yaml
+  - migrate.yaml
+  - deployment.yaml

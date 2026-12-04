@@ -1,0 +1,141 @@
+# The migrations and the seed (../../README.md, Upgrades): a sync hook in wave 1,
+# after the namespace, the secrets and the policies (wave 0) and before the
+# Deployment (wave 2). Two steps from one image, which has no shell: `migrate`
+# as an init container, then `seed` as the container, which alone takes the
+# seed users' passwords. Not Matchmark's -2 and -1: here everything arrives in
+# one first sync, and a negative wave would run before the namespace exists. A
+# failing step fails the sync there, and the old pod keeps serving. The hook
+# is deleted before each creation, so every sync runs it again. The deadline
+# leaves room on a first sync for Vault Secrets Operator to write the pull
+# secret and the passwords, a few seconds after wave 0.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cauce-migrate
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cauce-migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull-vault
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: migrate
+          image: ghcr.io/0xc0-labs/cauce
+          args: ["migrate"]
+          envFrom:
+            - configMapRef:
+                name: release
+            - configMapRef:
+                name: flags
+          env:
+            - name: PGHOST
+              value: postgres.postgres.svc.cluster.local
+            - name: PGDATABASE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: PGUSER
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cauce-database-vault
+                  key: password
+            # The shared PostgreSQL serves no TLS.
+            - name: PGSSLMODE
+              value: disable
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
+            - name: OTEL_SERVICE_NAME
+              value: cauce
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.version=$(APP_VERSION),deployment.environment=$(APP_ENVIRONMENT)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: seed
+          image: ghcr.io/0xc0-labs/cauce
+          args: ["seed"]
+          envFrom:
+            - configMapRef:
+                name: release
+            - configMapRef:
+                name: flags
+            # One variable per login, SEED_PASSWORD_<login>.
+            - secretRef:
+                name: cauce-demo-users-vault
+              prefix: SEED_PASSWORD_
+          env:
+            - name: PGHOST
+              value: postgres.postgres.svc.cluster.local
+            - name: PGDATABASE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: PGUSER
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cauce-database-vault
+                  key: password
+            # The shared PostgreSQL serves no TLS.
+            - name: PGSSLMODE
+              value: disable
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
+            - name: OTEL_SERVICE_NAME
+              value: cauce
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.version=$(APP_VERSION),deployment.environment=$(APP_ENVIRONMENT)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -7,6 +7,8 @@ namespace: cauce-staging
 resources:
   - namespace.yaml
   - ../base
+  - ../base/api
+  - ../base/web
   - httproute.yaml
   # The staging's own Zitadel, with a pin of its own (../README.md, Identity).
   - zitadel
@@ -23,8 +25,10 @@ patches:
           customResponseHeaders:
             X-Robots-Tag: noindex, nofollow
 # The pin (../README.md, Upgrades): the candidate job refuses to move it
-# backwards. cauce-api and cauce-web are not used yet (workspace#337).
+# backwards.
 images:
+  # Nothing runs from it here: the release still carries it, for production
+  # (workspace#337).
   - name: ghcr.io/0xc0-labs/cauce
     newTag: v0.37.0-rc.17
     digest: sha256:82aeb4080ffa7def794959467f5ac9cbfd5685bbdef7dd5605a1397959499567

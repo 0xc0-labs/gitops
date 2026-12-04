@@ -1,0 +1,8 @@
+# One piece, the image `cauce`: the API serving the front's files too.
+# Production runs it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - network-policy.yaml
+  - migrate.yaml
+  - deployment.yaml

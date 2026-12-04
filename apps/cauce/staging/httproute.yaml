@@ -34,25 +34,11 @@ spec:
         - name: otel-gateway
           namespace: opentelemetry
           port: 8886
-    # Requests to the application that cost a pool read; pages and static
-    # files are not limited.
+    # What costs a pool read, to the API: the pages and the static files are
+    # not limited. A PathPrefix matches by path element, so `/api` is the
+    # API's own, bare or with a path under it, and `/apiary` is not.
     - matches:
-        - path: {type: PathPrefix, value: /api/}
-      filters:
-        - type: ExtensionRef
-          extensionRef:
-            group: traefik.io
-            kind: Middleware
-            name: security-headers
-        - type: ExtensionRef
-          extensionRef:
-            group: traefik.io
-            kind: Middleware
-            name: api-rate-limit
-      backendRefs:
-        - name: cauce
-          port: 80
-    - matches:
+        - path: {type: PathPrefix, value: /api}
         - path: {type: PathPrefix, value: /ws}
       filters:
         - type: ExtensionRef
@@ -66,14 +52,32 @@ spec:
             kind: Middleware
             name: api-rate-limit
       backendRefs:
-        - name: cauce
+        - name: cauce-api
           port: 80
-    - filters:
+    # The two probes stay the API's from outside: they say how it is, not
+    # how the front is. Exact, so no other path under them reaches it.
+    - matches:
+        - path: {type: Exact, value: /healthz}
+        - path: {type: Exact, value: /readyz}
+      filters:
         - type: ExtensionRef
           extensionRef:
             group: traefik.io
             kind: Middleware
             name: security-headers
       backendRefs:
-        - name: cauce
+        - name: cauce-api
+          port: 80
+    # Everything else is the front's: its files, the application's page and
+    # its configuration.
+    - matches:
+        - path: {type: PathPrefix, value: /}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: security-headers
+      backendRefs:
+        - name: cauce-web
           port: 80
