@@ -48,8 +48,8 @@ spec:
 ---
 # The operator's way to the console, over WARP only: the internal listener, a
 # `*.int.0xc0.cc` name, and no `public` annotation. Zitadel finds its instance
-# by the request's host, so the route names the instance and the host is a
-# trusted domain of it (../../README.md, The console).
+# by the request's host, so the route names the instance, and the public host
+# tells it which name the person is on, a trusted domain of it (../../README.md, The console).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -70,6 +70,8 @@ spec:
             set:
               - name: X-Zitadel-Instance-Host
                 value: EXTERNAL_DOMAIN
+              - name: X-Zitadel-Public-Host
+                value: INTERNAL_DOMAIN
         - type: ExtensionRef
           extensionRef:
             group: traefik.io
