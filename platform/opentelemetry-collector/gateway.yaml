@@ -126,10 +126,10 @@ spec:
         error_mode: ignore
         logs:
           log_record:
-            - resource.attributes["service.name"] != "offby1-cc" and resource.attributes["service.name"] != "artistlabco-com" and resource.attributes["service.name"] != "artistlabco-com-cms" and resource.attributes["service.name"] != "cauce"
+            - resource.attributes["service.name"] != "offby1-cc" and resource.attributes["service.name"] != "artistlabco-com" and resource.attributes["service.name"] != "artistlabco-com-cms" and resource.attributes["service.name"] != "cauce" and resource.attributes["service.name"] != "cauce-web"
         traces:
           span:
-            - resource.attributes["service.name"] != "offby1-cc" and resource.attributes["service.name"] != "artistlabco-com" and resource.attributes["service.name"] != "artistlabco-com-cms" and resource.attributes["service.name"] != "cauce"
+            - resource.attributes["service.name"] != "offby1-cc" and resource.attributes["service.name"] != "artistlabco-com" and resource.attributes["service.name"] != "artistlabco-com-cms" and resource.attributes["service.name"] != "cauce" and resource.attributes["service.name"] != "cauce-web"
     exporters:
       # Matchmark's usage record (apps/matchmark/README.md, The usage record).
       # The queue and the retries are bounded and its own: a slow API drops

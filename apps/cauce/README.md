@@ -1,40 +1,126 @@
 # cauce
 
-The Rust API of 0xc0-labs/cauce, which serves its own single-page front: one
-image, one origin. Public, behind its own login, with no Cloudflare Access
+The Rust API of 0xc0-labs/cauce and its single-page front: one origin, in
+one piece or two. Public, behind its own login, with no Cloudflare Access
 application in front (operator decision, 2026-11-30; hosted provisionally).
-Two instances of the same image, each an Argo CD application of its own:
+Two instances, each an Argo CD application of its own. Staging runs the two
+pieces, `cauce-api` and `cauce-web`; production is still the single piece, the
+image `cauce`, until the operator's release moves it (workspace#337):
 
 | | prod | staging |
 |---|---|---|
 | Application and namespace | `cauce`, from `prod/` | `cauce-staging`, from `staging/` |
 | Address | `https://cauce.0xc0.cc`, public | `https://cauce-staging.0xc0.cc`, public, and `X-Robots-Tag: noindex, nofollow` |
-| Replicas | 1, with a PodDisruptionBudget | 1, no PodDisruptionBudget |
+| Pieces | one, `cauce` | two, `cauce-api` and `cauce-web` |
+| Replicas | 1, with a PodDisruptionBudget | 1 of each, no PodDisruptionBudget |
 | Vault | `apps/cauce/*` | `apps/cauce-staging/*` |
 | Database | `cauce` | `cauce-staging` |
 
-`base/` holds what both share: the Deployment, the migration Job, the Vault
-secrets, the NetworkPolicies and the route's rate limits and headers. `prod/`
-and `staging/` add the namespace, the route, the pin and the flags. The
-database and its role are named after the namespace (`PGDATABASE` and
-`PGUSER` read it), and each Vault path starts with it: the overlay's
-`replacements` write it in. Both keep `OTEL_SERVICE_NAME=cauce`, told apart by
-`deployment.environment`.
+`base/` holds what every shape shares: the Vault secrets, the deny-by-default
+and DNS NetworkPolicies and the route's rate limits and headers. `prod/` and
+`staging/` add the namespace, the route, the pin and the flags. The database
+and its role are named after the namespace (`PGDATABASE` and `PGUSER` read it),
+and each Vault path starts with it: the overlay's `replacements` write it in.
+Each piece has its own `OTEL_SERVICE_NAME`, and the environments are told apart
+by `deployment.environment`.
+
+### Shapes
+
+A shape is a directory of `base/` that an overlay includes as a resource, the
+way `staging` includes `zitadel`; a patch never deletes a base resource.
+
+| Directory | Holds | Included by |
+|---|---|---|
+| `base/single` | the single piece: Deployment and Service `cauce`, the migration hook, their policies | `prod` |
+| `base/api` | `cauce-api`: Deployment and Service, the migration hook (from the same image), their policies | `staging` |
+| `base/web` | `cauce-web`: Deployment and Service, its policies | `staging` |
 
 `CAUCE_DEMO`, in the `flags` ConfigMap of each overlay (outside `release`,
 which the promoter's pin check reads), is `false` in prod, which starts with
 the administrator alone, and `true` in staging, which holds the demo.
 
-One Deployment `cauce` and its Service (80 to the port `http`, 8080), the
-Job `cauce-migrate`, a PodDisruptionBudget in prod, an HTTPRoute and the
+Each piece is a Deployment and a Service (80 to the port `http`, 8080); the
+Job `cauce-migrate` runs from the API's image (from `cauce`'s, in the single
+piece); prod has a PodDisruptionBudget; each overlay has an HTTPRoute and the
 NetworkPolicies. The data is in the shared PostgreSQL (`platform/postgres`),
 dumped nightly with the others (`postgres-dumps/<database>`); the application
 has no volume of its own and writes nothing at run time (a 64Mi `emptyDir` at
 `/tmp`).
 
+## Two pieces
+
+`cauce-api`, from `ghcr.io/0xc0-labs/cauce-api`, is the API's binary alone:
+`serve`, `migrate` and `seed`. It serves no file. `cauce-web`, from
+`ghcr.io/0xc0-labs/cauce-web`, is Caddy with the front's build: its files, the
+application's page, `/config.json`, `/robots.txt`, its own `/healthz`, the
+page's Content-Security-Policy and `X-Robots-Tag`. Both listen on 8080 and run
+as `10001:10001`, with a read-only root filesystem and a `/tmp` `emptyDir`.
+
+| | `cauce-api` | `cauce-web` |
+|---|---|---|
+| Replicas | 1, `Recreate` (One replica) | 1, rolling update with `maxUnavailable: 0` |
+| Probes | readiness `/readyz`, liveness `/healthz` | both on its own `/healthz` |
+| Reads | `release`, `flags`, the database, the collector | `release`, `flags`, `RUM_ENABLED`, the collector |
+| Requests, limit | 50m and 64Mi, 128Mi | 10m and 32Mi, 96Mi |
+
+The front's requests are an estimate for a static file server with a trace
+exporter, not a measure: they are set from what it uses after a day, in a
+follow-up. The API's are the single piece's.
+
+`/config.json` is answered from the environment: the service name
+(`OTEL_SERVICE_NAME`), `APP_VERSION` and `APP_ENVIRONMENT` from `release`,
+`CAUCE_DEMO` from `flags`, and `RUM_ENABLED`. The front answers `rumEnabled`
+and `demo` as `false` on any value but `true`; the API refuses to start on a
+`CAUCE_DEMO` that is neither `true` nor `false`. Both read it from the one
+ConfigMap `flags`, so the API's refusal still catches a bad value. What both
+pieces must read alike, such as the sign-in provider's address
+(`IDP_ISSUER`), goes in `flags` as well, for both at once.
+
+### One origin
+
+Both pieces answer on the one host of the overlay, routed by path
+(`staging/httproute.yaml`), in this order:
+
+| Match | To | Filters |
+|---|---|---|
+| `POST /rum/faro` | the collector's Faro receiver (8886) | cookies stripped, `rum-rate-limit` |
+| `/api`, `/ws` | `cauce-api` | `security-headers`, `api-rate-limit` |
+| `/healthz`, `/readyz`, exactly | `cauce-api` | `security-headers` |
+| everything else | `cauce-web` | `security-headers` |
+
+A `PathPrefix` matches by path element, so `/api` is the API's bare and with
+anything under `/api/`, and `/apiary` is not: today a bare `/api` reached the
+application through the catch-all. The two probes stay the API's from outside,
+so `/healthz` and `/readyz` keep saying how the API is, not how the front is;
+the front's own `/healthz` is for its pod's probes. The route does not rewrite
+`Host`: the API checks that a state-changing request and a WebSocket come from
+its own origin (`Origin` equal to `Host`), which one host for both pieces keeps
+true.
+
+### Order of a sync
+
+| Wave | What |
+|---|---|
+| 0 | the namespace, the Secrets, the policies |
+| 1 | the migration hook (from `cauce-api`) |
+| 2 | the Deployment `cauce-api` |
+| 3 | the Deployment `cauce-web` |
+| 4 to 7 | Zitadel's own pieces (Identity, Sync order) |
+
+The front never calls an API older than itself: a version's API is ready before
+its front starts rolling.
+
+### What a rollout costs
+
+`cauce-api`'s: a few seconds of `503` on the API's paths and the two probes,
+while the old pod stops and the new one becomes ready (One replica). The
+front's: none. The new pod is ready before the old one stops, so a visitor
+loading a page or a file never meets a gap; an open WebSocket is the API's and
+drops with it.
+
 ## One replica
 
-The API keeps live state in memory, so a second replica would be a second
+The API (`cauce-api`, or `cauce` in the single piece) keeps live state in memory, so a second replica would be a second
 state, and two pods must never overlap: the new one closes in the database
 what the old one is still running. The Deployment is `strategy: Recreate`: a
 rollout stops the old pod first, and the service answers 503 for the seconds
@@ -85,18 +171,20 @@ configMapGenerator:
       - APP_ENVIRONMENT=<prod or staging>
 ```
 
-While the application moves to two pieces, `cauce-api` and `cauce-web`
-(0xc0-labs/workspace#337), each pin holds three images, `cauce`, `cauce-api`
-and `cauce-web`, all at the overlay's version; the last two are not used yet.
-Never a version above the candidate's: the candidate job refuses to move a
-pin backwards. Every signal
-carries the version and the environment, from the `release` ConfigMap:
-`OTEL_RESOURCE_ATTRIBUTES`.
+While the application moves to two pieces (0xc0-labs/workspace#337), each pin
+holds three images, `cauce`, `cauce-api` and `cauce-web`, all at the overlay's
+version, because the release carries the three. Staging uses `cauce-api` and
+`cauce-web`; nothing there runs from `cauce`, and its entry stays only so the
+pin keeps all three. Production uses `cauce` alone: its `cauce-api` and
+`cauce-web` entries are placeholders until its own change moves it to two
+pieces. Never a version above the candidate's: the candidate job refuses to
+move a pin backwards. Every signal carries the version and the environment,
+from the `release` ConfigMap: `OTEL_RESOURCE_ATTRIBUTES`.
 
 The migrations and the seed run before each new version: `migrate.yaml` is a
-sync hook in wave 1 (two steps of the same image, see Seed users), after the
-namespace, the secrets and the policies (wave 0) and before the Deployment
-(wave 2). Not Matchmark's -2 and -1: its namespace existed when its hook arrived, while here everything
+sync hook in wave 1 (two steps of the API's image, see Seed users), after the
+namespace, the secrets and the policies (wave 0) and before the Deployments
+(waves 2 and 3). Not Matchmark's -2 and -1: its namespace existed when its hook arrived, while here everything
 arrives in one first sync, and a negative wave would apply the secrets into a
 namespace that is not there yet. The hook is not a `PreSync` for the same
 reason. It is deleted before each creation, so every sync runs it again, with
@@ -107,7 +195,7 @@ migration or seed fails the sync there, and the running pod keeps serving.
 To roll back, revert the release's PR: the previous pin comes back, and with
 it the previous digest. A migration that already ran is not undone.
 
-The image is private, pulled with `ghcr-pull-vault`.
+The images are private, pulled with `ghcr-pull-vault`.
 
 ## Emptying production's database
 
@@ -195,7 +283,7 @@ older image reads them as required.
 ## Seed users
 
 The application's seed users exist in production with the passwords Vault
-holds. The Job `cauce-migrate` runs two steps of the same image, which has no
+holds. The Job `cauce-migrate` runs two steps of the API's image, which has no
 shell, so they are two containers: `migrate` as an init container, then
 `seed` as the container. `seed` is idempotent: it creates the seed's rows
 when missing and sets each user's password from the variable
@@ -219,7 +307,7 @@ vault kv get -mount=apps -field=<login> cauce/demo-users
 
 The application limits failed logins per visitor address and reads it from
 the header `CLIENT_ADDRESS_HEADER` names, here `Cf-Connecting-Ip`
-(`base/deployment.yaml`). Cloudflare writes it at its edge over whatever the
+(`base/api/deployment.yaml`, and the single piece's). Cloudflare writes it at its edge over whatever the
 visitor sent, and the pod takes traffic from Traefik alone. `X-Forwarded-For`
 would not do: Traefik appends the load balancer's address there, the same for
 every visitor, and unset the application would count them all as one.
@@ -230,34 +318,48 @@ Traefik sets the baseline on every entrypoint
 (`platform/traefik/security-headers.yaml`: HSTS, nosniff, Referrer-Policy)
 and this route adds its own (`security-headers` in `base/middlewares.yaml`: no
 framing, Permissions-Policy, COOP/CORP); staging's adds `X-Robots-Tag:
-noindex, nofollow`. The application sets its own Content-Security-Policy.
+noindex, nofollow`. The application sets its own Content-Security-Policy:
+`cauce-web` for its pages.
 
 ## Rate limit
 
-`/api/` and `/ws` are limited per visitor (`Cf-Connecting-Ip`) by the
+`/api` and `/ws` are limited per visitor (`Cf-Connecting-Ip`) by the
 `api-rate-limit` middleware in `base/middlewares.yaml`: 10 requests a second on
 average, burst 60. A visitor over it gets `429` from Traefik, before the
 request reaches the pod. The front's pages and static files are not limited.
 
 ## RUM
 
-`RUM_ENABLED=true` turns Faro on in the front, which names itself `cauce` and
-posts to its own origin: `POST /rum/faro` on `cauce.0xc0.cc` goes to the
+`RUM_ENABLED=true` turns Faro on in the front, which names itself `cauce` in
+the single piece and `cauce-web` in the two (from `/config.json`) and posts to
+its own origin: `POST /rum/faro` on `cauce.0xc0.cc` goes to the
 OpenTelemetry gateway's Faro receiver (`platform/opentelemetry-collector`,
 Faro), behind the `rum-rate-limit` middleware (1 request a second per visitor,
 burst 20). Any other method falls through to the application. The collector
-admits the namespace as an OTLP sender, as a Faro route and as a
-`service.name`; traces and metrics go over OTLP/HTTP to the gateway on 4318.
+admits the namespace as an OTLP sender, as a Faro route and each name as a
+`service.name` (`cauce` and `cauce-web`); traces go over OTLP/HTTP to the
+gateway on 4318, which needs no receiver of its own for `cauce-web`: its
+exporter posts protobuf to `/v1/traces` there, continues the caller's
+`traceparent` and carries the service name and the resource attributes.
+
+`cauce-web` has no metrics endpoint of its own: what the platform asks for it
+are the route's metrics (Traefik) and the pod's (kubelet), which Prometheus
+already reads.
 
 ## Network
 
-The namespace denies by default. The application's port 8080 is open to
-Traefik's pods alone; its pods and the migration's reach DNS, PostgreSQL's
-5432 and the collector's 4318, and nothing else; in staging, also Zitadel's
-8080 (Identity).
+The namespace denies by default. Each piece's port 8080 is open to Traefik's
+pods alone. The single piece's pods, `cauce-api`'s and the migration's reach
+DNS, PostgreSQL's 5432 and the collector's 4318, and nothing else; in staging,
+`cauce-api` and the migration also reach Zitadel's 8080 (Identity). `cauce-web`
+reaches DNS and the collector's 4318 only: not PostgreSQL, not the API. The
+policies of `platform/postgres` and `staging/zitadel` that name Cauce's pods
+admit `cauce-api` too; `platform/postgres` admits it in `cauce-staging` alone,
+and production's own change adds it there. `cauce` stays in them while
+production runs the single piece.
 
 ```sh
-kubectl -n cauce get pod -l app.kubernetes.io/name=cauce   # Ready
+kubectl -n cauce get pod -l app.kubernetes.io/name=cauce   # Ready (prod)
 curl -i https://cauce.0xc0.cc/healthz                      # 200
 ```
 
@@ -399,15 +501,15 @@ Helm hook annotation and `base/zitadel/kustomization.yaml` makes the Jobs Sync h
 | Wave | What |
 |---|---|
 | 0 | the Secrets of Vault, the policies, the ServiceAccounts |
-| 1, 2 | the application's own: its migration hook and its Deployment |
-| 3 | `zitadel-login-key` and `zitadel-init` |
-| 4 | `zitadel-setup`: the first instance, and the machine key into a Secret |
-| 5 | the Deployments `zitadel` and `zitadel-login` |
-| 6 | the routes `zitadel` and `zitadel-internal` |
+| 1 to 3 | the application's own: its migration hook and its two Deployments (Order of a sync) |
+| 4 | `zitadel-login-key` and `zitadel-init` |
+| 5 | `zitadel-setup`: the first instance, and the machine key into a Secret |
+| 6 | the Deployments `zitadel` and `zitadel-login` |
+| 7 | the routes `zitadel` and `zitadel-internal` |
 
 The instance's pieces come after the application's, so a broken one (a Job
 that fails, a route that does not resolve) stops the instance's later waves
-and never the application's migration and Deployment: it keeps taking its
+and never the application's migration and Deployments: it keeps taking its
 release candidates while Zitadel is fixed (#898).
 
 Each Job is deleted before its creation (`BeforeHookCreation`), so every sync

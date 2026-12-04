@@ -1,25 +1,26 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: cauce
+  name: cauce-api
 spec:
   selector:
-    app.kubernetes.io/name: cauce
+    app.kubernetes.io/name: cauce-api
   ports:
     - name: http
       port: 80
       targetPort: http
 ---
 # One replica by design: the API keeps live state in memory, so a second one
-# would be a second state (../README.md). Recreate stops the old pod before the
-# new one starts, so two never write the same rows. The cost: a few seconds of
-# 503 per rollout, and no pod serving when a new version never becomes ready.
+# would be a second state (../../README.md). Recreate stops the old pod before
+# the new one starts, so two never write the same rows. The cost: a few seconds
+# of 503 per rollout, and no pod serving when a new version never becomes ready.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: cauce
+  name: cauce-api
   annotations:
-    # After the migration hook (wave 1).
+    # After the migration hook (wave 1), before the front (wave 3): the front
+    # never calls an API older than itself.
     argocd.argoproj.io/sync-wave: "2"
 spec:
   replicas: 1
@@ -27,11 +28,11 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app.kubernetes.io/name: cauce
+      app.kubernetes.io/name: cauce-api
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: cauce
+        app.kubernetes.io/name: cauce-api
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -44,10 +45,10 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: cauce
-          # The pin is kustomization.yaml's, never a tag here (../README.md,
+        - name: cauce-api
+          # The pin is kustomization.yaml's, never a tag here (../../README.md,
           # Upgrades).
-          image: ghcr.io/0xc0-labs/cauce
+          image: ghcr.io/0xc0-labs/cauce-api
           envFrom:
             - configMapRef:
                 name: release
@@ -81,13 +82,10 @@ spec:
             # per-address limit on failed logins reads it.
             - name: CLIENT_ADDRESS_HEADER
               value: Cf-Connecting-Ip
-            # The front reads it to run Faro (../README.md, RUM).
-            - name: RUM_ENABLED
-              value: "true"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
             - name: OTEL_SERVICE_NAME
-              value: cauce
+              value: cauce-api
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.version=$(APP_VERSION),deployment.environment=$(APP_ENVIRONMENT)
           ports:

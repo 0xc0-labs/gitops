@@ -111,9 +111,11 @@ RUM` (`platform/kube-prometheus-stack`) reads them.
 
 Faro's intake can be written to by anyone, and `service.name` comes from the
 payload, so the `filter/faro_apps` processor drops every record or span whose
-`service.name` is not `offby1-cc`, `artistlabco-com`, `artistlabco-com-cms` or
-`cauce` (the names the backends already use; staging shares `artistlabco-com`
-and is told apart by `deployment.environment`). A new site's name is added
+`service.name` is not `offby1-cc`, `artistlabco-com`, `artistlabco-com-cms`,
+`cauce` or `cauce-web` (the names the backends already use; staging shares
+`artistlabco-com` and is told apart by `deployment.environment`; Cauce's front
+names itself `cauce-web` from its `/config.json` once it runs as a piece of
+its own, and `cauce` stays for the single piece). A new site's name is added
 there. Loki turns only `service.name`, `k8s.namespace.name` and
 `k8s.pod.name` into labels (`platform/loki`, `ignore_defaults`), so a payload
 field never becomes one: everything else of Faro's is structured metadata or

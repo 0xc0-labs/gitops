@@ -1,5 +1,6 @@
-# The application's pods call Zitadel's API: its server, its migration and its
-# setup Job. The Job's name is the one the application's repository gives it.
+# The application's pods call Zitadel's API: its server (`cauce-api`; `cauce`
+# stays while the release carries the single piece), its migration and its setup
+# Job. The Job's name is the one the application's repository gives it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -11,6 +12,7 @@ spec:
         operator: In
         values:
           - cauce
+          - cauce-api
           - cauce-migrate
           - cauce-identity-setup
   policyTypes:
@@ -44,6 +46,7 @@ spec:
                 operator: In
                 values:
                   - cauce
+                  - cauce-api
                   - cauce-migrate
                   - cauce-identity-setup
       ports:

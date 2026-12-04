@@ -104,6 +104,7 @@ spec:
                 operator: In
                 values:
                   - cauce
+                  - cauce-api
                   - cauce-migrate
                   # The staging's Zitadel, its init and setup Jobs included.
                   - zitadel

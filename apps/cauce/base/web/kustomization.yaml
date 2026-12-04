@@ -1,0 +1,7 @@
+# The front, the image `cauce-web`: Caddy with the application's build
+# (../../README.md, Two pieces).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - network-policy.yaml
+  - deployment.yaml
