@@ -101,21 +101,15 @@ zitadel:
           # No personal access token: one secret of IAM_OWNER is enough.
           Pat: null
     DefaultInstance:
-      # Sign-in is by invitation: nobody registers on their own.
+      # The seed holds the minimum to start safely; the setup Job keeps the
+      # rest of the instance on every deploy, mail included
+      # (../../README.md, The first instance). These two must hold from the
+      # first second, and the setup checks them too. Sign-in is by invitation:
+      # nobody registers on their own.
       LoginPolicy:
         AllowRegister: false
       Restrictions:
         DisallowPublicOrgRegistration: true
-      # The sender is on 0xc0.cc, not on the instance's domain.
-      DomainPolicy:
-        SMTPSenderAddressMatchesInstanceDomain: false
-      SMTPConfiguration:
-        SMTP:
-          # STARTTLS: Zitadel tries implicit TLS first and falls back to
-          # STARTTLS on the plain greeting of port 587.
-          Host: smtp.resend.com:587
-          User: resend
-        TLS: true
 
 # Read at runtime from the ConfigMap `zitadel-instance` and from Vault's
 # Secrets (`vault-secrets.yaml`). The chart gives these to the three
@@ -144,12 +138,6 @@ env:
     valueFrom: {secretKeyRef: {name: zitadel-owner-vault, key: password}}
   - name: ZITADEL_FIRSTINSTANCE_TRUSTEDDOMAINS
     valueFrom: {configMapKeyRef: {name: zitadel-instance, key: internal_domain}}
-  - name: ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_SMTP_PASSWORD
-    valueFrom: {secretKeyRef: {name: zitadel-smtp-vault, key: api_key}}
-  - name: ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_FROM
-    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: smtp_from}}
-  - name: ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_FROMNAME
-    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: smtp_from_name}}
 
 login:
   service:
