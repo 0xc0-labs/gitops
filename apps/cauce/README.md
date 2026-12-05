@@ -709,13 +709,14 @@ The setup Job's own `IDP_ISSUER` is not this one: it is the instance's public
 address, because its bootstrap key's token is made for the instance. That
 moves with the removal of the old button, not before.
 
-**`cauce-web` is given none of it.** It shows the button «Entrar con tu
-cuenta» only while it is given `IDP_ISSUER` (cauce's README: whether it is
-set, never its value), and with the issuer moved to the application's origin
-the button would lead nowhere. So staging no longer gives it the variable:
-`/config.json` answers `"signIn":{"provider":false}` and the login shows the
-form alone, until the application's own sign-in pages land. Nobody signs in
-through the provider in staging meanwhile.
+**`cauce-web` is given one variable of it, `IDP_ISSUER`, and none of the
+Secret.** It draws the application's own sign-in pages (`/login`,
+`/login/second-factor`, `/login/enrolment`, `/invitation`) only while it is
+given `IDP_ISSUER` (cauce's README: whether it is set, never its value). Its
+value is the same origin as the API's, taken from the route by the same
+replacement, so the host is typed nowhere twice. `/config.json` answers
+`"signIn":{"provider":true}`. Without it the login is the old form, the
+break-glass account's. Production has no instance and is not given it.
 
 `panel_key` is a later step's: no Deployment reads it. `cauce-web` is given
 nothing of this Secret, so it never holds the client's secret nor the login
