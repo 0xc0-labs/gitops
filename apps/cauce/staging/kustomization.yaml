@@ -27,9 +27,9 @@ patches:
             X-Robots-Tag: noindex, nofollow
   # What the API reads of the staging's Zitadel (../README.md, Sign-in): one
   # Secret, required. A pod that cannot find it does not start, and Kubernetes
-  # says which Secret is missing. `cauce-web` is given none of it: without
-  # `IDP_ISSUER` its login shows the form alone, until the application's own
-  # sign-in pages land.
+  # says which Secret is missing. `cauce-web` is given none of that Secret,
+  # only `IDP_ISSUER`, whose presence (never its value) makes its login draw
+  # the application's own sign-in pages.
   #
   # Where Zitadel is, the two Deployments come after it and after the setup
   # Job (wave 8) that stores the credentials the API reads, and after the
@@ -52,6 +52,11 @@ patches:
       - op: replace
         path: /metadata/annotations/argocd.argoproj.io~1sync-wave
         value: "11"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: IDP_ISSUER
+          value: https://application.invalid
 # The pin (../README.md, Upgrades): the candidate job refuses to move it
 # backwards.
 images:
@@ -92,7 +97,7 @@ replacements:
         fieldPaths: [spec.path]
         options: {delimiter: /, index: 0}
   # The application's origin, from its route: the setup Job's trusted domain,
-  # and the issuer the API signs people in with.
+  # the issuer the API signs people in with, and the one the front is given.
   - source:
       kind: HTTPRoute
       name: cauce
@@ -104,4 +109,8 @@ replacements:
         options: {delimiter: /, index: 2}
       - select: {kind: VaultStaticSecret, name: cauce-identity-provider}
         fieldPaths: [spec.destination.transformation.templates.IDP_ISSUER.text]
+        options: {delimiter: /, index: 2}
+      - select: {kind: Deployment, name: cauce-web}
+        fieldPaths:
+          - spec.template.spec.containers.[name=cauce-web].env.[name=IDP_ISSUER].value
         options: {delimiter: /, index: 2}
