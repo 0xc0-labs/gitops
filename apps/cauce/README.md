@@ -398,7 +398,7 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 | `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made |
 | `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one |
 | `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's; read by the setup Job's first step alone |
-| `credentials` | `client_id`, `client_secret`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; nothing reads it yet (Identity setup) |
+| `credentials` | `client_id`, `client_secret`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` the first, second and fourth and `cauce-web` none of them; `panel_key` reaches no Deployment yet (Sign-in) |
 
 Mail goes out through Resend from `cauce-staging@0xc0.cc` ("Cauce (staging)").
 
@@ -631,8 +631,7 @@ The three run as the same user (`10001`) and share one directory in memory,
 The pod mounts no token of the Kubernetes API. The role `<namespace>-identity-setup`
 (the `vault` repository) admits that ServiceAccount, with a token of five
 minutes and `create` and `update` on `apps/data/<namespace>/identity/credentials`
-and nothing that reads. Nothing reads that path yet: the API's variables come
-from it in the next step of this repository.
+and nothing that reads. The pieces' variables come from that path (Sign-in).
 
 **The hook.** Wave 8: after the instance's Deployments (6) and routes (7), since
 the setup calls the provider's API, and after the application's migration and
@@ -669,6 +668,67 @@ setup keeps is changed: the next run puts it back.
 
 The first run also repairs staging's mail provider, which was made with no
 credentials (The first instance, above).
+
+### Sign-in
+
+What the two pieces read of the provider, all from one Secret,
+`cauce-identity-provider-vault`, which the `VaultStaticSecret`
+`cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`) makes from
+`apps`, `<namespace>/identity/credentials`. Staging's `kustomization.yaml`
+adds the references, so an environment without Zitadel (production) renders
+exactly as before.
+
+| Variable | Value | `cauce-api` | `cauce-web` |
+|---|---|---|---|
+| `IDP_ISSUER` | the instance's public address, `https` (`zitadel-instance`'s `external_domain`) | yes | yes: only whether it is set, to say so in `/config.json` |
+| `IDP_INTERNAL_URL` | `http://zitadel.<namespace>.svc.cluster.local:8080`: the server makes no TLS connection, it calls the Service with the issuer's `Host` | yes | no |
+| `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET` | `client_id`, `client_secret` | yes | no |
+| `IDP_PROJECT_ID` | `project_id`: the project whose roles claim is read | yes | no |
+
+`panel_key` is a later step's: no Deployment reads it. `cauce-web` takes the
+issuer alone, one key of the Secret, so it never holds the client's secret.
+
+**Two states, and no third.** `serve` stops on a partial set (the issuer, the
+client id and the client secret, all or none). The five variables are the
+keys of one Secret, which VSO makes in one write, and both Deployments take it
+as `optional`: kubelet reads a Secret as a whole, so a pod sees either all five
+variables or none.
+
+| State | When | The Secret | `cauce-api` | `cauce-web` |
+|---|---|---|---|---|
+| Absent | a new environment, until the setup Job (wave 8) has stored `credentials` | does not exist: VSO's read of the path fails and it retries, backing off from 5 s to 60 s, without creating anything | starts, provider off: `/api/v1/auth/oidc/start` answers `302` to `/login#error=unavailable` | starts; `/config.json` says `signIn.provider: false` |
+| Whole | `credentials` exists | the five keys | provider on | `signIn.provider: true` |
+
+Which is why a first deploy does not deadlock: the Deployments (waves 2 and 3)
+need nothing the Job (wave 8) makes, and the sync reaches the Job. The issuer
+and the internal address are in the Secret and not in a ConfigMap on purpose:
+in a ConfigMap they would be present while the client's id is not, which is the
+partial set `serve` refuses. Nothing writes `credentials` by hand: the Job puts
+its four keys in one `kv put`.
+
+**Picking the credentials up.** VSO (1.6.0) rolls a Deployment only when a
+Secret it has already synced changes: its controller computes
+`doRolloutRestart` as "this resource's `status.secretMAC` is not empty", and
+that MAC is set by the first successful sync, so the first creation of the
+Secret restarts nothing (`controllers/vaultstaticsecret_controller.go`,
+"doRolloutRestart only if this is not the first time this secret has been
+synced"). So, after the Job stores the credentials for the first time in a new
+environment, the Secret appears within a minute (the retry's cap) and the
+running pods keep the provider off until something rolls them: the next
+promotion, which changes the pod template, or by hand:
+
+```sh
+kubectl -n cauce-staging rollout restart deploy/cauce-api deploy/cauce-web
+```
+
+In an environment that already has `credentials` when this Secret is first
+made, as staging did, the sync that adds the references rolls both pieces
+itself, since their pod templates change. After that, a rotation
+(`identity-setup --rotate-credentials` writes new values to the same path)
+changes the Secret, and `rolloutRestartTargets` restarts both, as the
+database's password does `cauce-api`: within the `refreshAfter` of an hour at
+most, since VSO polls Vault. `cauce-api` restarts with `Recreate`, a few seconds
+of 503; `cauce-web` rolls without a gap.
 
 ### The master key
 

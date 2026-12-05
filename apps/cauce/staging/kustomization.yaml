@@ -25,6 +25,28 @@ patches:
         headers:
           customResponseHeaders:
             X-Robots-Tag: noindex, nofollow
+  # What the pieces read of the staging's Zitadel: one Secret, whole or absent
+  # (../base/zitadel/vault-secrets.yaml), so `optional` is the whole switch.
+  # `cauce-web` takes the issuer alone.
+  - target: {kind: Deployment, name: cauce-api}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: cauce-identity-provider-vault
+            optional: true
+  - target: {kind: Deployment, name: cauce-web}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: IDP_ISSUER
+          valueFrom:
+            secretKeyRef:
+              name: cauce-identity-provider-vault
+              key: IDP_ISSUER
+              optional: true
 # The pin (../README.md, Upgrades): the candidate job refuses to move it
 # backwards.
 images:
