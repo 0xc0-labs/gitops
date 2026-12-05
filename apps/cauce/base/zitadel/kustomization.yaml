@@ -17,6 +17,7 @@ resources:
   - middlewares.yaml
   - routes.yaml
   - identity-setup.yaml
+  - identity-refresh.yaml
   - login-key.yaml
 patches:
   # Order of a sync: the Secrets, policies and ServiceAccounts (wave 0), the
@@ -24,7 +25,8 @@ patches:
   # key and the database schema (4), the first instance (5), the two
   # Deployments (6), the routes (7), and the application's identity setup Job
   # (8, `identity-setup.yaml`). Only then the application's Secret of the
-  # provider (9) and its two Deployments (10 and 11, `staging/kustomization.yaml`).
+  # provider and the Job that has VSO read it again (9, `identity-refresh.yaml`),
+  # and its two Deployments (10 and 11, `staging/kustomization.yaml`).
   # The provider is a dependency of the application, so a failure here holds
   # the application's new version and the pods of the one before keep serving
   # (operator decision, 2026-12-05; it reverses #898, where the instance was

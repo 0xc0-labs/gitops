@@ -85,9 +85,10 @@ spec:
           port: 587
 ---
 # The setup Job's second container and the login key's Job write a Secret
-# with kubectl. The rule names the three RKE2 servers (infrastructure's
-# `servers`): the policy sees the endpoints of the `kubernetes` Service, not
-# its address.
+# with kubectl, and the application's refresh Job (`identity-refresh.yaml`)
+# annotates a VaultStaticSecret. The rule names the three RKE2 servers
+# (infrastructure's `servers`): the policy sees the endpoints of the
+# `kubernetes` Service, not its address.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -100,6 +101,7 @@ spec:
         values:
           - setup
           - login-key
+          - refresh
   policyTypes:
     - Egress
   egress:

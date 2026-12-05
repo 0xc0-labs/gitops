@@ -25,15 +25,18 @@ patches:
         headers:
           customResponseHeaders:
             X-Robots-Tag: noindex, nofollow
-  # What the pieces read of the staging's Zitadel (../README.md, Sign-in): one
+  # What the API reads of the staging's Zitadel (../README.md, Sign-in): one
   # Secret, required. A pod that cannot find it does not start, and Kubernetes
-  # says which Secret is missing. `cauce-web` takes the issuer alone.
+  # says which Secret is missing. `cauce-web` is given none of it: without
+  # `IDP_ISSUER` its login shows the form alone, until the application's own
+  # sign-in pages land.
   #
   # Where Zitadel is, the two Deployments come after it and after the setup
-  # Job (wave 8) that stores the credentials they read, and after the
-  # `VaultStaticSecret` that makes the Secret of them (wave 9): the API at 10,
-  # the front at 11, which never calls an API older than itself. Production,
-  # with no instance, keeps waves 2 and 3.
+  # Job (wave 8) that stores the credentials the API reads, and after the
+  # `VaultStaticSecret` that makes the Secret of them and the Job that has VSO
+  # read it again (wave 9): the API at 10, the front at 11, which never calls
+  # an API older than itself. Production, with no instance, keeps waves 2
+  # and 3.
   - target: {kind: Deployment, name: cauce-api}
     patch: |-
       - op: add
@@ -46,14 +49,6 @@ patches:
         value: "10"
   - target: {kind: Deployment, name: cauce-web}
     patch: |-
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: IDP_ISSUER
-          valueFrom:
-            secretKeyRef:
-              name: cauce-identity-provider-vault
-              key: IDP_ISSUER
       - op: replace
         path: /metadata/annotations/argocd.argoproj.io~1sync-wave
         value: "11"
@@ -96,7 +91,8 @@ replacements:
           name: cauce-demo-users
         fieldPaths: [spec.path]
         options: {delimiter: /, index: 0}
-  # The setup Job's origin of the application, from its route.
+  # The application's origin, from its route: the setup Job's trusted domain,
+  # and the issuer the API signs people in with.
   - source:
       kind: HTTPRoute
       name: cauce
@@ -105,4 +101,7 @@ replacements:
       - select: {kind: Job, name: cauce-identity-setup}
         fieldPaths:
           - spec.template.spec.initContainers.[name=issue].env.[name=IDP_APP_ORIGIN].value
+        options: {delimiter: /, index: 2}
+      - select: {kind: VaultStaticSecret, name: cauce-identity-provider}
+        fieldPaths: [spec.destination.transformation.templates.IDP_ISSUER.text]
         options: {delimiter: /, index: 2}
