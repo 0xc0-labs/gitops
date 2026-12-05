@@ -20,7 +20,8 @@ metadata:
   name: cauce-api
   annotations:
     # After the migration hook (wave 1), before the front (wave 3): the front
-    # never calls an API older than itself.
+    # never calls an API older than itself. Staging, with its own Zitadel,
+    # moves both after the identity setup Job (`staging/kustomization.yaml`).
     argocd.argoproj.io/sync-wave: "2"
 spec:
   replicas: 1
