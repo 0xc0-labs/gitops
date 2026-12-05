@@ -19,13 +19,16 @@ resources:
   - identity-setup.yaml
   - login-key.yaml
 patches:
-  # Order of a sync: the Secrets, policies and ServiceAccounts (wave 0), then
-  # the instance's own pieces from wave 4 on, after the application's
-  # migration hook and its two Deployments (waves 1 to 3): a failure here never
-  # holds the application's delivery (#898). The login key and the database
-  # schema (4), the first instance (5), the two Deployments (6), the routes (7),
-  # and the application's identity setup Job (8, `identity-setup.yaml`).
-  # Hooks of Argo CD, not of Helm (`values.yaml`).
+  # Order of a sync: the Secrets, policies and ServiceAccounts (wave 0), the
+  # application's migration hook (1), then the instance's own pieces: the login
+  # key and the database schema (4), the first instance (5), the two
+  # Deployments (6), the routes (7), and the application's identity setup Job
+  # (8, `identity-setup.yaml`). Only then the application's Secret of the
+  # provider (9) and its two Deployments (10 and 11, `staging/kustomization.yaml`).
+  # The provider is a dependency of the application, so a failure here holds
+  # the application's new version and the pods of the one before keep serving
+  # (operator decision, 2026-12-05; it reverses #898, where the instance was
+  # an addition under trial). Hooks of Argo CD, not of Helm (`values.yaml`).
   - target: {kind: Job, name: zitadel-init}
     patch: |-
       apiVersion: batch/v1

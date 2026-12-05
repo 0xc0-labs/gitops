@@ -58,12 +58,25 @@ replacements:
           - spec.template.spec.initContainers.[name=issue].env.[name=IDP_ISSUER].value
           - spec.template.spec.containers.[name=confirm].env.[name=IDP_ISSUER].value
         options: {delimiter: /, index: 2}
+      # And the one the two pieces read.
+      - select: {kind: VaultStaticSecret, name: cauce-identity-provider}
+        fieldPaths: [spec.destination.transformation.templates.IDP_ISSUER.text]
+        options: {delimiter: /, index: 2}
       - select: {kind: HTTPRoute, name: zitadel}
         fieldPaths: [spec.hostnames.0]
       - select: {kind: HTTPRoute, name: zitadel-internal}
         fieldPaths:
           - spec.rules.0.filters.0.requestHeaderModifier.set.0.value
           - spec.rules.1.filters.0.requestHeaderModifier.set.0.value
+  # The Service's address, as the setup Job has it.
+  - source:
+      kind: ServiceAccount
+      name: identity-setup
+      fieldPath: metadata.namespace
+    targets:
+      - select: {kind: VaultStaticSecret, name: cauce-identity-provider}
+        fieldPaths: [spec.destination.transformation.templates.IDP_INTERNAL_URL.text]
+        options: {delimiter: ., index: 1}
   - source:
       kind: ConfigMap
       name: zitadel-instance

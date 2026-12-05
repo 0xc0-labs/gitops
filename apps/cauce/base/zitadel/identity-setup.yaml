@@ -12,9 +12,12 @@ automountServiceAccountToken: false
 # `confirm` are the application's image, and `store` is Vault's own client, so
 # the application's code never knows Vault and the bootstrap key and Vault's
 # token are never in the same container. Sync hook of wave 8, after the
-# instance's Deployments (6) and routes (7): the setup calls the provider's
-# API, and a failure here comes after the application's migration and
-# Deployments (1 to 3) and never holds them (#898). BeforeHookCreation, so
+# application's migration (1), which writes the tables the first
+# administrator's rows go into, and the instance's Deployments (6) and routes
+# (7): the setup calls the provider's API. The application's Deployments come
+# after it (10 and 11), since they read what it stores: a failure here holds
+# the application's new version, and the pods of the one before keep serving
+# (operator decision, 2026-12-05, reversing #898). BeforeHookCreation, so
 # every sync runs it again; `backoffLimit: 0` makes a failed pod the end of the
 # run, never a second pod beside it, since the first administrator's two rows
 # are written in one statement that leaves a user behind if two runs race.

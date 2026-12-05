@@ -106,13 +106,23 @@ true.
 |---|---|
 | 0 | the namespace, the Secrets, the policies |
 | 1 | the migration hook (from `cauce-api`) |
-| 2 | the Deployment `cauce-api` |
-| 3 | the Deployment `cauce-web` |
-| 4 to 7 | Zitadel's own pieces (Identity, Sync order) |
-| 8 | the identity setup Job (Identity, Identity setup) |
+| 2 | the Deployment `cauce-api` (production) |
+| 3 | the Deployment `cauce-web` (production) |
+| 4 to 7 | Zitadel's own pieces (Identity, Sync order), staging |
+| 8 | the identity setup Job (Identity, Identity setup), staging |
+| 9 | the Secret of the provider's settings, `cauce-identity-provider` (Sign-in), staging |
+| 10 | the Deployment `cauce-api` (staging) |
+| 11 | the Deployment `cauce-web` (staging) |
 
 The front never calls an API older than itself: a version's API is ready before
 its front starts rolling.
+
+**Where Zitadel is, the Deployments come last** (operator decision,
+2026-12-05, reversing #898): the provider is a dependency of the application,
+and the pieces read what the setup Job stores (Sign-in). So a sync whose
+migration, instance or setup fails stops before the Deployments, and the pods
+of the version before keep serving. Production, with no instance, keeps waves 2
+and 3.
 
 ### What a rollout costs
 
@@ -398,7 +408,7 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 | `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made |
 | `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one |
 | `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's; read by the setup Job's first step alone |
-| `credentials` | `client_id`, `client_secret`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; nothing reads it yet (Identity setup) |
+| `credentials` | `client_id`, `client_secret`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` the first, second and fourth and `cauce-web` none of them; `panel_key` reaches no Deployment yet (Sign-in) |
 
 Mail goes out through Resend from `cauce-staging@0xc0.cc` ("Cauce (staging)").
 
@@ -517,17 +527,21 @@ Helm hook annotation and `base/zitadel/kustomization.yaml` makes the Jobs Sync h
 | Wave | What |
 |---|---|
 | 0 | the Secrets of Vault, the policies, the ServiceAccounts |
-| 1 to 3 | the application's own: its migration hook and its two Deployments (Order of a sync) |
+| 1 | the application's migration hook (Order of a sync) |
 | 4 | `zitadel-login-key` and `zitadel-init` |
 | 5 | `zitadel-setup`: the first instance, and the machine key into a Secret |
 | 6 | the Deployments `zitadel` and `zitadel-login` |
 | 7 | the routes `zitadel` and `zitadel-internal` |
 | 8 | `cauce-identity-setup`: the application's setup (Identity setup) |
+| 9 to 11 | the application's Secret of the provider and its two Deployments (Sign-in) |
 
-The instance's pieces come after the application's, so a broken one (a Job
-that fails, a route that does not resolve) stops the instance's later waves
-and never the application's migration and Deployments: it keeps taking its
-release candidates while Zitadel is fixed (#898).
+The instance's pieces come after the application's migration (1) and before its
+Deployments (10 and 11): a broken one (a Job that fails, a route that does not
+resolve) stops the later waves, so the application's new version is not rolled
+and the pods of the one before keep serving, while Zitadel is fixed. Until
+2026-12-05 the order was the other way (#898: the instance was an addition
+under trial, and its failure never held the application's release
+candidates); it was reversed when the provider became required.
 
 Each Job is deleted before its creation (`BeforeHookCreation`), so every sync
 runs them again; all four are idempotent. The chart's cleanup Job, a Helm
@@ -631,21 +645,20 @@ The three run as the same user (`10001`) and share one directory in memory,
 The pod mounts no token of the Kubernetes API. The role `<namespace>-identity-setup`
 (the `vault` repository) admits that ServiceAccount, with a token of five
 minutes and `create` and `update` on `apps/data/<namespace>/identity/credentials`
-and nothing that reads. Nothing reads that path yet: the API's variables come
-from it in the next step of this repository.
+and nothing that reads. The pieces' variables come from that path (Sign-in).
 
-**The hook.** Wave 8: after the instance's Deployments (6) and routes (7), since
-the setup calls the provider's API, and after the application's migration and
-Deployments (1 to 3). So its failure fails the sync, and Argo CD retries it, but
-every piece the application needs to roll has been applied before it runs: a new
-version of the application is deployed whether the Job succeeds or not (#898 is
-the precedent). It never runs two at once: an Application runs one sync at a
+**The hook.** Wave 8: after the application's migration (1), which creates
+the tables the first administrator's rows go into, and after the instance's
+Deployments (6) and routes (7), since the setup calls the provider's API; and
+before the application's Deployments (10 and 11), which read what it stores
+(Sign-in). So its failure fails the sync before they roll: the new version is
+not deployed and the pods of the one before keep serving (operator decision,
+2026-12-05, reversing #898). It never runs two at once: an Application runs one sync at a
 time, `BeforeHookCreation` removes the last Job before the next, and
 `backoffLimit: 0` leaves no second pod of the same run, which matters because
 the first administrator's two rows are written in one statement that leaves a
 user behind if two runs race. `activeDeadlineSeconds: 600` ends a run that
-hangs. It does not stop the application from being deployed, and it does stop
-the sync from being green until it passes.
+hangs, and fails the sync there.
 
 **Reading its result.** The Job's logs, one container at a time:
 
@@ -669,6 +682,84 @@ setup keeps is changed: the next run puts it back.
 
 The first run also repairs staging's mail provider, which was made with no
 credentials (The first instance, above).
+
+### Sign-in
+
+What the two pieces read of the provider, all from one Secret,
+`cauce-identity-provider-vault`, which the `VaultStaticSecret`
+`cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`) makes from
+`apps`, `<namespace>/identity/credentials`. Staging's `kustomization.yaml`
+adds the references, so an environment without Zitadel (production) renders
+exactly as before.
+
+| Variable | Value | `cauce-api` | `cauce-web` |
+|---|---|---|---|
+| `IDP_ISSUER` | the instance's public address, `https` (`zitadel-instance`'s `external_domain`) | yes | yes: only whether it is set, to say so in `/config.json` |
+| `IDP_INTERNAL_URL` | `http://zitadel.<namespace>.svc.cluster.local:8080`: the server makes no TLS connection, it calls the Service with the issuer's `Host` | yes | no |
+| `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET` | `client_id`, `client_secret` | yes | no |
+| `IDP_PROJECT_ID` | `project_id`: the project whose roles claim is read | yes | no |
+
+`panel_key` is a later step's: no Deployment reads it. `cauce-web` takes the
+issuer alone, one key of the Secret, so it never holds the client's secret.
+
+**Required, never optional** (operator decision, 2026-12-05: "Zitadel es una
+dependencia necesaria; si no funciona, Cauce tampoco"). Both Deployments
+reference the Secret with no `optional`: with it missing, a pod does not start
+and Kubernetes says which Secret is missing (`CreateContainerConfigError`).
+No piece runs here with the provider quietly off. A key missing in Vault's
+path would not be a missing key but an empty variable, which `serve` refuses
+(it stops on a partial set: the issuer, the client id and the client secret,
+all or none). The issuer and the internal address are in the Secret and not in
+a ConfigMap so the five come from one place.
+
+**What guarantees the Secret is there when the API starts.** The order of the
+sync (Order of a sync), not luck:
+
+1. The migration (wave 1), then the instance (4 to 7), then the setup Job
+   (wave 8), which stores `credentials` in its second step and ends only
+   after the third.
+2. Only then the `VaultStaticSecret` `cauce-identity-provider` (wave 9): in a
+   new environment its first read happens after the Job has written the path.
+   It is made at wave 9 and not wave 0 on purpose: a read of a path that did
+   not exist fails (`empty response from Vault`) and VSO retries with an
+   exponential backoff that starts at 5 s, multiplies by 1.5, caps at 60 s
+   with 50 % jitter and never gives up (`main.go` of VSO 1.6.0, the pinned
+   one: `--backoff-initial-interval`, `--backoff-max-interval`,
+   `--backoff-max-elapsed-time=0`). Made at wave 0, the Secret would have
+   waited for the minutes a first sync takes and be at the cap when the Job
+   finished; made at 9, the first attempt succeeds.
+3. Then the Deployments (10 and 11).
+
+The worst case is a first read that fails for another reason (Vault
+unavailable for a moment): one backoff step, 90 s at the most (the 60 s cap
+with its jitter), after which the Secret exists. Meanwhile the API's pod is
+scheduled and its container waits in `CreateContainerConfigError`; kubelet
+retries on its own and starts it when the Secret appears. Nothing is lost,
+and nothing serves with the provider off. With the Job failed, the sync
+never reaches wave 9: the pods of the version before keep serving.
+
+An environment that already has `credentials` (staging, version 1 since
+2026-12-04) makes the Secret in the first sync that adds it, in seconds.
+
+**Picking the credentials up.** VSO (1.6.0) rolls a Deployment only when a
+Secret it has already synced changes: its controller computes
+`doRolloutRestart` as "this resource's `status.secretMAC` is not empty", and
+that MAC is set by the first successful sync ("doRolloutRestart only if this
+is not the first time this secret has been synced",
+`controllers/vaultstaticsecret_controller.go`). So the first creation of the
+Secret restarts nothing, and needs not to: the Deployments are applied after
+it, and start with it (a sync that adds the references changes their pod
+templates, which rolls them once). After that, a rotation
+(`identity-setup --rotate-credentials` writes new values to the same path)
+changes the Secret and `rolloutRestartTargets` restarts both pieces, as the
+database's password restarts `cauce-api`: VSO polls Vault, so within the
+`refreshAfter` of an hour at most. `cauce-api` restarts with `Recreate`, a few
+seconds of 503; `cauce-web` rolls without a gap.
+
+**What it does not tie.** Nothing here makes a piece's readiness depend on
+Zitadel: the probes are the same. With the instance down, the application's
+pods stay ready and keep serving the sessions they hold; only a new sign-in
+fails, and that is the application's to say.
 
 ### The master key
 

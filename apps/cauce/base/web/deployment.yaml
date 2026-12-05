@@ -13,7 +13,7 @@ spec:
 # Stateless, so a rollout never leaves it without a pod: the new one is ready
 # before the old one stops, and nothing answers 503 (../../README.md, Two
 # pieces). Wave 3, after the API's (wave 2): the front never calls an API older
-# than itself.
+# than itself; staging moves both after Zitadel's setup Job.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
