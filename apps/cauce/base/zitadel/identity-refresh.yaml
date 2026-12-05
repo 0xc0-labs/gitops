@@ -92,25 +92,33 @@ spec:
                 echo "$found" >&2
                 exit 1
               fi
-              asked=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-              kubectl annotate vaultstaticsecret "$vss" --overwrite "0xc0.cc/refresh-requested=$asked" >/dev/null
+              condition() {
+                kubectl get vaultstaticsecret "$vss" \
+                  -o jsonpath='{range .status.conditions[?(@.type=="SecretSynced")]}{.status} {.lastTransitionTime}{end}'
+              }
+              before=$(condition)
+              before=${before#* }
+              # The pod's name is new at each run, so the annotation always changes.
+              kubectl annotate vaultstaticsecret "$vss" --overwrite "0xc0.cc/refresh-requested=$HOSTNAME" >/dev/null
               # Each reconcile writes the `SecretSynced` condition with its own
-              # time, and writes it after the Secret: a True one at or after
-              # the request is a read that began after the setup stored.
+              # time, and writes it after the Secret: a True one whose time is
+              # not the one read before the request is a read that began after
+              # the setup stored. The times come from the operator's clock, so
+              # they are compared only with each other, never with this pod's.
+              seen=$before
               for _ in $(seq 1 60); do
-                synced=$(kubectl get vaultstaticsecret "$vss" \
-                  -o jsonpath='{range .status.conditions[?(@.type=="SecretSynced")]}{.status} {.lastTransitionTime}{end}')
+                synced=$(condition)
+                seen=${synced#* }
                 case "$synced" in
                   "True "*)
-                    at=${synced#True }
-                    if [ "$(printf '%s\n%s\n' "$asked" "$at" | sort | head -n 1)" = "$asked" ]; then
-                      echo "identity.refresh.done: $vss was read again at $at"
+                    if [ "$seen" != "$before" ]; then
+                      echo "identity.refresh.done: $vss was read again at $seen, after $before"
                       exit 0
                     fi ;;
                 esac
                 sleep 2
               done
-              echo "identity.refresh.timeout: $vss was not read again within two minutes" >&2
+              echo "identity.refresh.timeout: $vss was not read again within two minutes: waited for a SecretSynced time other than \"$before\", last seen \"$seen\"" >&2
               exit 1
           resources:
             requests: {cpu: 50m, memory: 64Mi}

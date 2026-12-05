@@ -789,10 +789,13 @@ sync hook of wave 9, closes it:
   annotations or its labels change (`controllers/predicates.go`,
   `syncableSecretPredicate`: `GenerationChangedPredicate`, `annotationChangedPredicate`
   and `labelChangedPredicate`), and a reconcile reads Vault. The Job sets the
-  annotation `0xc0.cc/refresh-requested` on `cauce-identity-provider` to the
-  time of its request, and waits until the object's `SecretSynced` condition is
-  `True` with a time at or after the request. VSO writes that condition at the
-  end of each reconcile, after the Secret and after any rollout restart.
+  annotation `0xc0.cc/refresh-requested` on `cauce-identity-provider` to its
+  own pod's name, new at each run, and waits until the object's `SecretSynced`
+  condition is `True` with a time other than the one it read before the
+  request. VSO writes that condition at the end of each reconcile, after the
+  Secret and after any rollout restart. The Job compares the condition with
+  itself and never with a clock: the time is the operator pod's, on another
+  node. On a timeout its line says the time waited past and the last one seen.
 - The reconcile does what the hourly one does: with the same data nothing
   happens (`doSync` is false), with new data it writes the Secret and restarts
   `cauce-api` through `rolloutRestartTargets`. The Job needs to know nothing
