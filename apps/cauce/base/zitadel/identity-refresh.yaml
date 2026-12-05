@@ -1,0 +1,128 @@
+# Has VSO read the identity credentials again before the API starts
+# (../../README.md, Sign-in). The VaultStaticSecret `cauce-identity-provider`
+# refreshes every hour and nothing tells it that the setup Job (wave 8) has
+# just stored new credentials, so a Deployment applied right after a run that
+# issued them started with the copy from before.
+#
+# VSO 1.6.0 reconciles a VaultStaticSecret as soon as its generation, its
+# annotations or its labels change (`controllers/predicates.go`,
+# `syncableSecretPredicate`), and a reconcile reads Vault: this Job changes an
+# annotation and waits for the reconcile to finish. The reconcile compares the
+# data with its last copy: unchanged, nothing else happens; changed, VSO writes
+# the Secret and restarts `cauce-api` (`rolloutRestartTargets`), exactly as at
+# its hourly refresh. So the Job needs to know nothing of what the setup did.
+#
+# A sync hook of wave 9, beside the VaultStaticSecret: where that does not
+# exist yet (a new environment) its first read is the fresh one, and the Job
+# leaves. The Deployment (10) comes only after it ends: a failure here
+# fails the sync before the API rolls, and the pod of the version before keeps
+# serving. Its ServiceAccount can read and annotate that one object and
+# nothing else, and the Job holds none of the application's secrets.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: identity-refresh
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: identity-refresh
+rules:
+  - apiGroups: [secrets.hashicorp.com]
+    resources: [vaultstaticsecrets]
+    resourceNames: [cauce-identity-provider]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: identity-refresh
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: identity-refresh
+subjects:
+  - kind: ServiceAccount
+    name: identity-refresh
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cauce-identity-refresh
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "9"
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cauce-identity-refresh
+        app.kubernetes.io/component: refresh
+    spec:
+      serviceAccountName: identity-refresh
+      enableServiceLinks: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: refresh
+          image: docker.io/alpine/k8s
+          env:
+            # kubectl keeps a cache under $HOME, and the root filesystem is
+            # read-only.
+            - name: HOME
+              value: /tmp
+          command:
+            - sh
+            - -ec
+            - |
+              vss=cauce-identity-provider
+              if ! found=$(kubectl get vaultstaticsecret "$vss" -o name 2>&1); then
+                case "$found" in
+                  *NotFound*)
+                    echo "identity.refresh.skipped: $vss does not exist yet, its first read is the fresh one"
+                    exit 0 ;;
+                esac
+                echo "$found" >&2
+                exit 1
+              fi
+              asked=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+              kubectl annotate vaultstaticsecret "$vss" --overwrite "0xc0.cc/refresh-requested=$asked" >/dev/null
+              # Each reconcile writes the `SecretSynced` condition with its own
+              # time, and writes it after the Secret: a True one at or after
+              # the request is a read that began after the setup stored.
+              for _ in $(seq 1 60); do
+                synced=$(kubectl get vaultstaticsecret "$vss" \
+                  -o jsonpath='{range .status.conditions[?(@.type=="SecretSynced")]}{.status} {.lastTransitionTime}{end}')
+                case "$synced" in
+                  "True "*)
+                    at=${synced#True }
+                    if [ "$(printf '%s\n%s\n' "$asked" "$at" | sort | head -n 1)" = "$asked" ]; then
+                      echo "identity.refresh.done: $vss was read again at $at"
+                      exit 0
+                    fi ;;
+                esac
+                sleep 2
+              done
+              echo "identity.refresh.timeout: $vss was not read again within two minutes" >&2
+              exit 1
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}

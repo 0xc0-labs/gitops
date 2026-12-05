@@ -132,6 +132,9 @@ env:
     valueFrom: {secretKeyRef: {name: zitadel-database-vault, key: password}}
   - name: ZITADEL_DATABASE_POSTGRES_ADMIN_EXISTINGDATABASE
     valueFrom: {configMapKeyRef: {name: zitadel-instance, key: database}}
+  # The name the person's authenticator app shows: «Cauce» in production.
+  - name: ZITADEL_SYSTEMDEFAULTS_MULTIFACTORS_OTP_ISSUER
+    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: otp_issuer}}
   - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_ADDRESS
     valueFrom: {secretKeyRef: {name: zitadel-owner-vault, key: email}}
   - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD

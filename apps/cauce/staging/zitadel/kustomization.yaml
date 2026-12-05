@@ -15,6 +15,8 @@ configMapGenerator:
       - database=cauce-id-staging
       - smtp_from=cauce-staging@0xc0.cc
       - smtp_from_name=Cauce (staging)
+      # What the person's authenticator app shows beside the account.
+      - otp_issuer=Cauce (staging)
 images:
   - name: ghcr.io/zitadel/zitadel
     newTag: v4.21.0
@@ -58,10 +60,9 @@ replacements:
           - spec.template.spec.initContainers.[name=issue].env.[name=IDP_ISSUER].value
           - spec.template.spec.containers.[name=confirm].env.[name=IDP_ISSUER].value
         options: {delimiter: /, index: 2}
-      # And the one the two pieces read.
+      # And the instance's host, which the API reads.
       - select: {kind: VaultStaticSecret, name: cauce-identity-provider}
-        fieldPaths: [spec.destination.transformation.templates.IDP_ISSUER.text]
-        options: {delimiter: /, index: 2}
+        fieldPaths: [spec.destination.transformation.templates.IDP_INSTANCE_HOST.text]
       - select: {kind: HTTPRoute, name: zitadel}
         fieldPaths: [spec.hostnames.0]
       - select: {kind: HTTPRoute, name: zitadel-internal}
