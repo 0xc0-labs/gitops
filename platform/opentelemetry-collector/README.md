@@ -25,23 +25,23 @@ digest.
 
 | What | How |
 |---|---|
-| `otel-agent` | A DaemonSet on every node, the tainted pools included. Reads `/var/log/pods` (`filelog`), parses the severity and the org's JSON log line with its `trace_id` (as the old agent did), adds the Kubernetes attributes and exports to Loki over OTLP |
+| `otel-agent` | A DaemonSet on every node, the tainted pools included. Reads `/var/log/pods` (`file_log`), parses the severity and the org's JSON log line with its `trace_id` (as the old agent did), adds the Kubernetes attributes and exports to Loki over OTLP |
 | `otel-gateway` | One Deployment on the `infra` pool. OTLP in; traces to Tempo, metrics to Prometheus, logs and the Kubernetes events to Loki |
 
 Pipelines:
 
 | Pipeline | From | To |
 |---|---|---|
-| agent `logs` | `filelog/std` | Loki |
-| gateway `traces` | OTLP | Tempo, and the `servicegraph` and `spanmetrics` connectors |
-| gateway `metrics` | OTLP, `servicegraph` | Prometheus (`/api/v1/otlp`) |
-| gateway `metrics/spanmetrics` | `spanmetrics` | Prometheus |
+| agent `logs` | `file_log/std` | Loki |
+| gateway `traces` | OTLP | Tempo, and the `service_graph` and `span_metrics` connectors |
+| gateway `metrics` | OTLP, `service_graph` | Prometheus (`/api/v1/otlp`) |
+| gateway `metrics/spanmetrics` | `span_metrics` | Prometheus |
 | gateway `logs` | OTLP | Loki |
-| gateway `logs/k8s_events` | `k8sobjects/events` | Loki |
+| gateway `logs/k8s_events` | `k8s_objects/events` | Loki |
 | gateway `logs/faro` | `faro` | Loki |
-| gateway `traces/faro` | `faro` | Tempo, and the `spanmetrics` connector |
+| gateway `traces/faro` | `faro` | Tempo, and the `span_metrics` connector |
 
-The `spanmetrics` connector turns every span into Prometheus series for the
+The `span_metrics` connector turns every span into Prometheus series for the
 dashboards' aggregate panels (#984): `traces_span_metrics_calls_total` and
 `traces_span_metrics_duration_seconds_{bucket,count,sum}`, by `service_name`,
 `service_version`, `http_response_status_code`, `span_name`, `span_kind` and
@@ -60,7 +60,7 @@ without it, the agent read every file again and Loki rejected the old lines as
 Loki indexes `service.name` as `service_name`, and a record without one
 arrives as `unknown_service`. The agent sets it by one rule, for every pod:
 
-1. The pod's `app.kubernetes.io/name` label, which `k8sattributes` copies.
+1. The pod's `app.kubernetes.io/name` label, which `k8s_attributes` copies.
 2. Failing that, the container's name (`k8s.container.name`), by
    `transform/service_name`.
 
@@ -83,12 +83,12 @@ which belong to no container and are named as the next section says.
 
 ## How the gateway names an event
 
-The `k8sobjects/events` receiver (`events.k8s.io`, `watch`) turns each event
+The `k8s_objects/events` receiver (`events.k8s.io`, `watch`) turns each event
 into a log record whose body is `{type, object}`: `type` is the watch's
 (`ADDED`, `MODIFIED`, `DELETED`) and `object` the event itself. Nothing names
 it, so Loki showed `unknown_service`, with no level. In
 `logs/k8s_events`, `transform/k8s_event` and `groupbyattrs/service_name` run
-after `k8sattributes`:
+after `k8s_attributes`:
 
 1. **Name.** `service.name` is `object.reportingController`, and for an event
    written through the older API, which has none, `object.deprecatedSource.component`.
@@ -176,7 +176,7 @@ same-origin, so no CSP `connect-src` or CORS change is needed and ad blockers
 see a first-party path, not a known third-party host. The receiver, and the
 filter that decides which `service.name` it accepts, are already one.
 
-The `logs/faro` and `traces/faro` pipelines have no `k8sattributes`: the
+The `logs/faro` and `traces/faro` pipelines have no `k8s_attributes`: the
 connection is Traefik's, and the processor would stamp the browser's records
 with Traefik's pod. A record's `service.name` is the app name the site's SDK
 sets, which Loki indexes as `service_name`; its `kind` (`log`, `exception`,
@@ -237,8 +237,8 @@ sum by (exporter, pod) (rate(otelcol_exporter_send_failed_spans_total[5m]))
 sum by (exporter, pod) (rate(otelcol_exporter_send_failed_metric_points_total[5m]))
 ```
 
-Any value above zero names the exporter (`otlphttp/loki`, `otlp/tempo`,
-`otlphttp/prometheus`) that fails; `kubectl -n opentelemetry logs
+Any value above zero names the exporter (`otlp_http/loki`, `otlp_grpc/tempo`,
+`otlp_http/prometheus`) that fails; `kubectl -n opentelemetry logs
 deployment/otel-gateway-collector` says why. `otelcol_exporter_queue_size`
 against `otelcol_exporter_queue_capacity` shows a backend that is slow.
 

@@ -10,7 +10,7 @@ metadata:
   name: otel-gateway
   namespace: opentelemetry
 ---
-# What `k8sattributes` reads to name a pod's owner, and the gateway's events.
+# What `k8s_attributes` reads to name a pod's owner, and the gateway's events.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
