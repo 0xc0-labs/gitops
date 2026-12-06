@@ -65,12 +65,15 @@ spec:
       # reading R2 answers the same TraceQL metrics in tens of seconds over 7
       # days (#984). The dimensions are what the panels group by and no more:
       # every one multiplies the series. `service.name`, the span's name, kind
-      # and status code are the connector's own; the series are
+      # and status code are the connector's own, and never a span attribute
+      # that grows with user data (Matchmark's app and project); the series are
       # `traces_span_metrics_calls_total` and
       # `traces_span_metrics_duration_seconds_{bucket,count,sum}` in Prometheus.
       spanmetrics:
         dimensions:
           - name: service.version
+          # A handful of values, empty on a span without it.
+          - name: http.response.status_code
         histogram:
           unit: s
           explicit:
