@@ -135,6 +135,13 @@ env:
   # The name the person's authenticator app shows: «Cauce» in production.
   - name: ZITADEL_SYSTEMDEFAULTS_MULTIFACTORS_OTP_ISSUER
     valueFrom: {configMapKeyRef: {name: zitadel-instance, key: otp_issuer}}
+  # OWASP's argon2id minimum; Memory is in KiB. A hash in another algorithm
+  # still verifies and is replaced at the next sign-in, so no verifier list.
+  # Why: https://github.com/0xc0-labs/cauce/issues/332
+  - {name: ZITADEL_SYSTEMDEFAULTS_PASSWORDHASHER_HASHER_ALGORITHM, value: argon2id}
+  - {name: ZITADEL_SYSTEMDEFAULTS_PASSWORDHASHER_HASHER_MEMORY, value: "19456"}
+  - {name: ZITADEL_SYSTEMDEFAULTS_PASSWORDHASHER_HASHER_TIME, value: "2"}
+  - {name: ZITADEL_SYSTEMDEFAULTS_PASSWORDHASHER_HASHER_THREADS, value: "1"}
   - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_ADDRESS
     valueFrom: {secretKeyRef: {name: zitadel-owner-vault, key: email}}
   - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD
