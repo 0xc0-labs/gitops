@@ -61,6 +61,34 @@ spec:
         store:
           max_items: 10000
           ttl: 30s
+      # RED metrics of the spans, for the dashboards' aggregate panels: Tempo
+      # reading R2 answers the same TraceQL metrics in tens of seconds over 7
+      # days (#984). The dimensions are what the panels group by and no more:
+      # every one multiplies the series. `service.name`, the span's name, kind
+      # and status code are the connector's own, and never a span attribute
+      # that grows with user data (Matchmark's app and project); the series are
+      # `traces_span_metrics_calls_total` and
+      # `traces_span_metrics_duration_seconds_{bucket,count,sum}` in Prometheus.
+      spanmetrics:
+        dimensions:
+          - name: service.version
+          # A handful of values, empty on a span without it.
+          - name: http.response.status_code
+        histogram:
+          unit: s
+          explicit:
+            buckets: [2ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s, 30s]
+        metrics_flush_interval: 60s
+        # A series is keyed by the service and its namespace, so prod and
+        # staging of one service name do not share it. The connector still
+        # copies the resource's other attributes (the gate that stops it is
+        # alpha in 0.160): `resource/spanmetrics` drops the pod and image ones.
+        # `collector.instance.id` (its gate is beta, so it is on) makes one
+        # series per gateway replica: a panel always aggregates with
+        # `sum by (...)`.
+        resource_metrics_key_attributes:
+          - service.name
+          - k8s.namespace.name
     processors:
       # In MiB, near 80% of the container's limit.
       memory_limiter:
@@ -109,6 +137,33 @@ spec:
                 name: k8s.pod.ip
           - sources:
               - from: connection
+      # The spans' resource carries the pod and the image; a series made from
+      # them would be one per pod, and Prometheus keeps these as labels
+      # (`promoteResourceAttributes`).
+      resource/spanmetrics:
+        attributes:
+          - action: delete
+            key: k8s.pod.name
+          - action: delete
+            key: k8s.pod.uid
+          - action: delete
+            key: k8s.node.name
+          - action: delete
+            key: k8s.container.name
+          - action: delete
+            key: k8s.deployment.name
+          - action: delete
+            key: k8s.statefulset.name
+          - action: delete
+            key: k8s.daemonset.name
+          - action: delete
+            key: k8s.job.name
+          - action: delete
+            key: k8s.cronjob.name
+          - action: delete
+            key: container.image.name
+          - action: delete
+            key: container.image.tag
       # A Kubernetes event, named after what reported it, with its level from
       # its type and without the API's bookkeeping (README.md, How the gateway
       # names an event). `body` is {type, object}: `type` is the watch's and
@@ -220,10 +275,16 @@ spec:
         traces:
           receivers: [otlp]
           processors: [memory_limiter, resourcedetection, attributes, k8sattributes, batch]
-          exporters: [otlp/tempo, servicegraph]
+          exporters: [otlp/tempo, servicegraph, spanmetrics]
         metrics:
           receivers: [otlp, servicegraph]
           processors: [memory_limiter, resourcedetection, attributes, k8sattributes, batch]
+          exporters: [otlphttp/prometheus]
+        # The connector's series, apart from `metrics` so its resources do not
+        # go through `k8sattributes` again.
+        metrics/spanmetrics:
+          receivers: [spanmetrics]
+          processors: [memory_limiter, resource/spanmetrics, batch]
           exporters: [otlphttp/prometheus]
         logs:
           receivers: [otlp]
@@ -242,7 +303,7 @@ spec:
         traces/faro:
           receivers: [faro]
           processors: [memory_limiter, filter/faro_apps, resourcedetection, attributes, batch]
-          exporters: [otlp/tempo]
+          exporters: [otlp/tempo, spanmetrics]
         logs/k8s_events:
           receivers: [k8sobjects/events]
           processors: [memory_limiter, resourcedetection, attributes, k8sattributes, transform/k8s_event, groupbyattrs/service_name, batch]

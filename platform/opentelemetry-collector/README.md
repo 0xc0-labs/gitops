@@ -33,12 +33,22 @@ Pipelines:
 | Pipeline | From | To |
 |---|---|---|
 | agent `logs` | `filelog/std` | Loki |
-| gateway `traces` | OTLP | Tempo, and the `servicegraph` connector |
+| gateway `traces` | OTLP | Tempo, and the `servicegraph` and `spanmetrics` connectors |
 | gateway `metrics` | OTLP, `servicegraph` | Prometheus (`/api/v1/otlp`) |
+| gateway `metrics/spanmetrics` | `spanmetrics` | Prometheus |
 | gateway `logs` | OTLP | Loki |
 | gateway `logs/k8s_events` | `k8sobjects/events` | Loki |
 | gateway `logs/faro` | `faro` | Loki |
-| gateway `traces/faro` | `faro` | Tempo |
+| gateway `traces/faro` | `faro` | Tempo, and the `spanmetrics` connector |
+
+The `spanmetrics` connector turns every span into Prometheus series for the
+dashboards' aggregate panels (#984): `traces_span_metrics_calls_total` and
+`traces_span_metrics_duration_seconds_{bucket,count,sum}`, by `service_name`,
+`service_version`, `http_response_status_code`, `span_name`, `span_kind` and
+`status_code`, with buckets from 2 ms to 30 s. Every dimension multiplies the
+series, so one that grows with user data stays out: Matchmark's `matchmark.app`
+and `matchmark.project` are not dimensions, and its domain panels read Tempo.
+The pod and image attributes of the resource are dropped first.
 
 The agent keeps how far it read each file in `/var/lib/otelcol` on the node
 (`file_storage`), and its exporter queue too. A restart goes on from there;

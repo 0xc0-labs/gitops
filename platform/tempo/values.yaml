@@ -29,10 +29,12 @@ tempo:
           endpoint: 0.0.0.0:4317
         http:
           endpoint: 0.0.0.0:4318
-  # TraceQL metrics (Grafana's trace and Matchmark time series) read the
-  # local-blocks processor alone. service-graphs and span-metrics stay off: the
-  # gateway's servicegraph connector feeds Prometheus, and span metrics would
-  # duplicate series. Nothing is remote-written. Its WAL and blocks live under
+  # TraceQL metrics read the local-blocks processor alone: Grafana's trace
+  # drilldown needs it, and so do the panels whose attributes the gateway's
+  # span metrics lack (README.md). The aggregate panels read Prometheus, since
+  # TraceQL metrics over 7 days take half a minute here (#984).
+  # service-graphs and span-metrics stay off: the gateway's servicegraph and
+  # spanmetrics connectors feed Prometheus, and these would duplicate series. Nothing is remote-written. Its WAL and blocks live under
   # /var/tempo, on the volume.
   metricsGenerator:
     enabled: true
