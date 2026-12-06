@@ -1,0 +1,23 @@
+# Publishes a CA certificate held in a Secret as a ConfigMap in the namespaces
+# that need it (README.md of platform/linkerd: the mesh's trust anchor).
+#
+# Backups: no volumes. Its Bundles are in git.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: trust-manager
+helmCharts:
+  - name: trust-manager
+    repo: https://charts.jetstack.io
+    version: v0.26.0
+    releaseName: trust-manager
+    namespace: trust-manager
+    kubeVersion: "1.36.4"
+    includeCRDs: true
+    valuesFile: values.yaml
+resources:
+  - namespace.yaml
+  - network-policy.yaml
+# No pruning: deleting its CRD deletes every Bundle, and with them the
+# ConfigMaps the mesh reads its trust anchor from.
+commonAnnotations:
+  argocd.argoproj.io/sync-options: Prune=false

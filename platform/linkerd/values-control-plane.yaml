@@ -1,0 +1,32 @@
+# The images, by tag and digest: the chart builds `image:tag`, and a tag with
+# `@digest` after it is a valid reference.
+controllerImageVersion: edge-26.12.1@sha256:f8d63eef9e698f780810808f276180906d5adc6021abf2b723cfe61aa527c2dc
+proxy:
+  image:
+    version: edge-26.12.1@sha256:d4e216159cbf826d0f475ced182a93c21ce667214c311d251a988bfa0a40608f
+  # 2.20's default, stated: a Job's pod ends when its main container does.
+  nativeSidecar: true
+# The proxy's init container would need NET_ADMIN, which `restricted` Pod
+# Security refuses: the CNI plugin sets the rules instead (platform/linkerd).
+cniEnabled: true
+# The trust anchor is not in the values: cert-manager keeps it and
+# trust-manager publishes it as the ConfigMap linkerd-identity-trust-roots.
+identity:
+  externalCA: true
+  issuer:
+    scheme: kubernetes.io/tls
+# The webhooks' certificates come from cert-manager too: the chart would
+# generate new ones on every render, and Argo CD would see a diff each time.
+proxyInjector:
+  externalSecret: true
+  injectCaFrom: linkerd/linkerd-proxy-injector
+profileValidator:
+  externalSecret: true
+  injectCaFrom: linkerd/linkerd-sp-validator
+policyValidator:
+  externalSecret: true
+  injectCaFrom: linkerd/linkerd-policy-validator
+podMonitor:
+  enabled: false
+# No telemetry to Buoyant.
+disableHeartBeat: true

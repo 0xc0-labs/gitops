@@ -1,0 +1,8 @@
+image:
+  version: v1.7.1@sha256:07c426b4ef739cc0254a94305396f7557dcc8f12c568ddbc30f51797322c91cc
+# RKE2's Canal reads and writes these two directories (rke2-canal's hostPath
+# volumes cni-net-dir and cni-bin-dir), the chart's defaults.
+destCNINetDir: /etc/cni/net.d
+destCNIBinDir: /opt/cni/bin
+# Rocky Linux's iptables is nftables-based.
+iptablesMode: nft

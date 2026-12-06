@@ -1,0 +1,97 @@
+# Egress stays open for the control plane: the API server. What a meshed
+# namespace admits and opens is in README.md, Meshed namespaces.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: linkerd
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+# Every meshed pod's proxy asks identity for its certificate and destination
+# and policy for what it needs to route and admit. Any namespace: the clients
+# are every meshed workload, and identity checks each one's token.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: control-plane-from-meshed-pods
+  namespace: linkerd
+spec:
+  podSelector:
+    matchExpressions:
+      - key: linkerd.io/control-plane-component
+        operator: In
+        values: [identity, destination]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        # identity, destination, policy; and the proxy's inbound port, where
+        # meshed clients reach another meshed pod.
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 8086}
+        - {protocol: TCP, port: 8090}
+        - {protocol: TCP, port: 4143}
+---
+# Any source: under Canal the API server comes from a node's pod-network
+# address (10.42.N.0), which no narrower rule can name.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: webhooks
+  namespace: linkerd
+spec:
+  podSelector:
+    matchExpressions:
+      - key: linkerd.io/control-plane-component
+        operator: In
+        values: [destination, proxy-injector]
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8443}
+        - {protocol: TCP, port: 9443}
+---
+# The control plane's own metrics ports and its proxies' admin port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: metrics-from-prometheus
+  namespace: linkerd
+spec:
+  podSelector:
+    matchExpressions:
+      - key: linkerd.io/control-plane-component
+        operator: Exists
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 4191}
+        - {protocol: TCP, port: 9990}
+        - {protocol: TCP, port: 9995}
+        - {protocol: TCP, port: 9996}
+        - {protocol: TCP, port: 9997}
+---
+# The plugin is a DaemonSet that serves nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: linkerd-cni
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

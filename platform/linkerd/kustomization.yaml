@@ -1,0 +1,44 @@
+# The service mesh's control plane and its CNI plugin (workspace#349). Open-source
+# edge releases, pinned by their exact tag and the images by digest; the
+# channel, the certificates, the CNI and the rules for a meshed namespace are
+# in README.md.
+#
+# No global `namespace`: the trust anchor lives in cert-manager's namespace.
+#
+# Backups: no volumes. The control plane holds nothing a new sync does not
+# rebuild; the trust anchor's key is a Secret of cert-manager, rebuilt as a
+# new anchor if lost (README.md, Certificates).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+helmCharts:
+  - name: linkerd-crds
+    repo: https://helm.linkerd.io/edge
+    version: 2026.12.1
+    releaseName: linkerd-crds
+    namespace: linkerd
+    kubeVersion: "1.36.4"
+    includeCRDs: true
+  - name: linkerd-control-plane
+    repo: https://helm.linkerd.io/edge
+    version: 2026.12.1
+    releaseName: linkerd-control-plane
+    namespace: linkerd
+    kubeVersion: "1.36.4"
+    valuesFile: values-control-plane.yaml
+  - name: linkerd2-cni
+    repo: https://helm.linkerd.io/edge
+    version: 2026.12.1
+    releaseName: linkerd2-cni
+    namespace: linkerd-cni
+    kubeVersion: "1.36.4"
+    valuesFile: values-cni.yaml
+resources:
+  - namespace.yaml
+  - certificates.yaml
+  - network-policy.yaml
+  - monitoring.yaml
+
+# No pruning: deleting its CRDs deletes every ServiceProfile and policy
+# resource of a meshed application.
+commonAnnotations:
+  argocd.argoproj.io/sync-options: Prune=false
