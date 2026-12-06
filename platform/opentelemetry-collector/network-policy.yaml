@@ -103,7 +103,7 @@ spec:
         - protocol: TCP
           port: 8888
 ---
-# DNS and the Kubernetes API, which both collectors read for `k8sattributes`.
+# DNS and the Kubernetes API, which both collectors read for `k8s_attributes`.
 # Under Canal a Service address is translated before the policy applies, so
 # the rule names the three RKE2 servers (infrastructure's `servers`).
 apiVersion: networking.k8s.io/v1

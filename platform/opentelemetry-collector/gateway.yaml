@@ -35,7 +35,7 @@ spec:
       faro:
         endpoint: 0.0.0.0:8886
         max_request_body_size: 1048576
-      k8sobjects/events:
+      k8s_objects/events:
         auth_type: serviceAccount
         objects:
           - group: events.k8s.io
@@ -43,7 +43,7 @@ spec:
             name: events
     connectors:
       # The service map of Grafana's Tempo data source reads these metrics.
-      servicegraph:
+      service_graph:
         # Names the servers that send no spans of their own after the client
         # span's attributes, in this order, instead of "unknown".
         virtual_node_peer_attributes:
@@ -69,7 +69,7 @@ spec:
       # that grows with user data (Matchmark's app and project); the series are
       # `traces_span_metrics_calls_total` and
       # `traces_span_metrics_duration_seconds_{bucket,count,sum}` in Prometheus.
-      spanmetrics:
+      span_metrics:
         dimensions:
           - name: service.version
           # A handful of values, empty on a span without it.
@@ -95,7 +95,7 @@ spec:
         check_interval: 1s
         limit_mib: 800
         spike_limit_mib: 200
-      resourcedetection:
+      resource_detection:
         detectors: [env]
         override: true
         timeout: 2s
@@ -104,7 +104,7 @@ spec:
           - action: insert
             key: k8s_cluster
             value: 0xc0-prod
-      k8sattributes:
+      k8s_attributes:
         auth_type: serviceAccount
         passthrough: false
         extract:
@@ -174,13 +174,13 @@ spec:
         log_statements:
           - context: log
             statements:
-              - set(attributes["service.name"], body["object"]["reportingController"]) where IsMap(body) and IsMap(body["object"]) and IsString(body["object"]["reportingController"]) and body["object"]["reportingController"] != ""
-              - set(attributes["service.name"], body["object"]["deprecatedSource"]["component"]) where attributes["service.name"] == nil and IsMap(body) and IsMap(body["object"]) and IsMap(body["object"]["deprecatedSource"]) and IsString(body["object"]["deprecatedSource"]["component"]) and body["object"]["deprecatedSource"]["component"] != ""
-              - set(severity_number, SEVERITY_NUMBER_WARN) where IsMap(body) and IsMap(body["object"]) and body["object"]["type"] == "Warning"
-              - set(severity_text, "WARN") where severity_number == SEVERITY_NUMBER_WARN
-              - set(severity_number, SEVERITY_NUMBER_INFO) where IsMap(body) and IsMap(body["object"]) and body["object"]["type"] == "Normal"
-              - set(severity_text, "INFO") where severity_number == SEVERITY_NUMBER_INFO
-              - delete_key(body["object"]["metadata"], "managedFields") where IsMap(body) and IsMap(body["object"]) and IsMap(body["object"]["metadata"])
+              - set(log.attributes["service.name"], log.body["object"]["reportingController"]) where IsMap(log.body) and IsMap(log.body["object"]) and IsString(log.body["object"]["reportingController"]) and log.body["object"]["reportingController"] != ""
+              - set(log.attributes["service.name"], log.body["object"]["deprecatedSource"]["component"]) where log.attributes["service.name"] == nil and IsMap(log.body) and IsMap(log.body["object"]) and IsMap(log.body["object"]["deprecatedSource"]) and IsString(log.body["object"]["deprecatedSource"]["component"]) and log.body["object"]["deprecatedSource"]["component"] != ""
+              - set(log.severity_number, SEVERITY_NUMBER_WARN) where IsMap(log.body) and IsMap(log.body["object"]) and log.body["object"]["type"] == "Warning"
+              - set(log.severity_text, "WARN") where log.severity_number == SEVERITY_NUMBER_WARN
+              - set(log.severity_number, SEVERITY_NUMBER_INFO) where IsMap(log.body) and IsMap(log.body["object"]) and log.body["object"]["type"] == "Normal"
+              - set(log.severity_text, "INFO") where log.severity_number == SEVERITY_NUMBER_INFO
+              - delete_key(log.body["object"]["metadata"], "managedFields") where IsMap(log.body) and IsMap(log.body["object"]) and IsMap(log.body["object"]["metadata"])
       # The receiver puts the events of a namespace in one resource, whatever
       # their reporter. The records that carry `service.name` move to a
       # resource of that name; one without it stays as it arrives.
@@ -196,7 +196,7 @@ spec:
         error_mode: ignore
         logs:
           log_record:
-            - attributes["gen_ai.usage.input_tokens"] == nil and attributes["gen_ai.usage.output_tokens"] == nil
+            - log.attributes["gen_ai.usage.input_tokens"] == nil and log.attributes["gen_ai.usage.output_tokens"] == nil
       # Faro's intake has no token and `service.name` comes from the payload:
       # only the sites' own names pass, so no sender can invent a Loki stream.
       # A missing name is not equal to any of them and is dropped too.
@@ -212,7 +212,7 @@ spec:
       # Matchmark's usage record (apps/matchmark/README.md, The usage record).
       # The queue and the retries are bounded and its own: a slow API drops
       # these records alone.
-      otlphttp/matchmark_api:
+      otlp_http/matchmark_api:
         endpoint: http://api.matchmark.svc.cluster.local/otlp
         encoding: proto
         compression: gzip
@@ -226,7 +226,7 @@ spec:
           enabled: true
           queue_size: 1000
           block_on_overflow: false
-      otlp/tempo:
+      otlp_grpc/tempo:
         endpoint: tempo.tempo.svc.cluster.local:4317
         tls:
           insecure: true
@@ -242,7 +242,7 @@ spec:
           queue_size: 1000
           block_on_overflow: false
       # Prometheus's OTLP receiver, which listens over HTTP alone.
-      otlphttp/prometheus:
+      otlp_http/prometheus:
         endpoint: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/otlp
         compression: gzip
         timeout: 10s
@@ -255,7 +255,7 @@ spec:
           enabled: true
           queue_size: 1000
           block_on_overflow: false
-      otlphttp/loki:
+      otlp_http/loki:
         endpoint: http://loki.loki.svc.cluster.local:3100/otlp
         encoding: proto
         compression: gzip
@@ -274,40 +274,40 @@ spec:
       pipelines:
         traces:
           receivers: [otlp]
-          processors: [memory_limiter, resourcedetection, attributes, k8sattributes, batch]
-          exporters: [otlp/tempo, servicegraph, spanmetrics]
+          processors: [memory_limiter, resource_detection, attributes, k8s_attributes, batch]
+          exporters: [otlp_grpc/tempo, service_graph, span_metrics]
         metrics:
-          receivers: [otlp, servicegraph]
-          processors: [memory_limiter, resourcedetection, attributes, k8sattributes, batch]
-          exporters: [otlphttp/prometheus]
+          receivers: [otlp, service_graph]
+          processors: [memory_limiter, resource_detection, attributes, k8s_attributes, batch]
+          exporters: [otlp_http/prometheus]
         # The connector's series, apart from `metrics` so its resources do not
-        # go through `k8sattributes` again.
+        # go through `k8s_attributes` again.
         metrics/spanmetrics:
-          receivers: [spanmetrics]
+          receivers: [span_metrics]
           processors: [memory_limiter, resource/spanmetrics, batch]
-          exporters: [otlphttp/prometheus]
+          exporters: [otlp_http/prometheus]
         logs:
           receivers: [otlp]
-          processors: [memory_limiter, resourcedetection, attributes, k8sattributes, batch]
-          exporters: [otlphttp/loki]
+          processors: [memory_limiter, resource_detection, attributes, k8s_attributes, batch]
+          exporters: [otlp_http/loki]
         logs/matchmark_usage:
           receivers: [otlp]
           processors: [memory_limiter, filter/matchmark_usage, batch]
-          exporters: [otlphttp/matchmark_api]
-        # No `k8sattributes`: the connection is Traefik's, and it would stamp
+          exporters: [otlp_http/matchmark_api]
+        # No `k8s_attributes`: the connection is Traefik's, and it would stamp
         # the browser's records with Traefik's pod.
         logs/faro:
           receivers: [faro]
-          processors: [memory_limiter, filter/faro_apps, resourcedetection, attributes, batch]
-          exporters: [otlphttp/loki]
+          processors: [memory_limiter, filter/faro_apps, resource_detection, attributes, batch]
+          exporters: [otlp_http/loki]
         traces/faro:
           receivers: [faro]
-          processors: [memory_limiter, filter/faro_apps, resourcedetection, attributes, batch]
-          exporters: [otlp/tempo, spanmetrics]
+          processors: [memory_limiter, filter/faro_apps, resource_detection, attributes, batch]
+          exporters: [otlp_grpc/tempo, span_metrics]
         logs/k8s_events:
-          receivers: [k8sobjects/events]
-          processors: [memory_limiter, resourcedetection, attributes, k8sattributes, transform/k8s_event, groupbyattrs/service_name, batch]
-          exporters: [otlphttp/loki]
+          receivers: [k8s_objects/events]
+          processors: [memory_limiter, resource_detection, attributes, k8s_attributes, transform/k8s_event, groupbyattrs/service_name, batch]
+          exporters: [otlp_http/loki]
 ---
 # The name the applications use. The operator's own Service is
 # `otel-gateway-collector`, the old collector's pattern; this one carries the
