@@ -139,42 +139,10 @@ env:
     valueFrom: {secretKeyRef: {name: zitadel-owner-vault, key: email}}
   - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD
     valueFrom: {secretKeyRef: {name: zitadel-owner-vault, key: password}}
-  - name: ZITADEL_FIRSTINSTANCE_TRUSTEDDOMAINS
-    valueFrom: {configMapKeyRef: {name: zitadel-instance, key: internal_domain}}
 
+# No Login UI: people sign in on the application's own pages, which call
+# Zitadel's API, and the console signs in on the login built into the binary
+# (../../README.md, Identity). Off, the chart renders none of the Login UI's
+# objects and drops its `login-client` from `SystemAPIUsers`.
 login:
-  service:
-    # Traefik's Gateway provider accepts `http`, `https`, `kubernetes.io/h2c`,
-    # `kubernetes.io/ws` and `kubernetes.io/wss` (v3.7.13, `httproute.go`) and
-    # refuses the chart's default, `kubernetes.io/http`, so no route resolves.
-    appProtocol: http
-  sessionCookieSecretName: zitadel-login-session-vault
-  # The chart makes the login client's key pair when this is empty, with
-  # `genSelfSignedCert`: Kustomize has no cluster to look it up in, so every
-  # render would rotate it and roll both Deployments. A Job makes it once
-  # (`login-key.yaml`) and the chart reads it.
-  loginServiceKeySecretName: zitadel-login-service-key
-  replicaCount: 1
-  resources:
-    requests: {cpu: 50m, memory: 128Mi}
-    limits: {memory: 256Mi}
-  # The chart reads the domain from `configmapConfig`, which stays empty here
-  # (the start container takes it from the same ConfigMap).
-  env:
-    - name: ZITADEL_EXTERNALDOMAIN
-      valueFrom: {configMapKeyRef: {name: zitadel-instance, key: external_domain}}
-  configMap:
-    annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
-  serviceAccount:
-    annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
-  metrics:
-    enabled: true
-    serviceMonitor:
-      enabled: true
-  # Next.js writes its cache under /tmp.
-  extraVolumes:
-    - name: tmp
-      emptyDir: {sizeLimit: 128Mi}
-  extraVolumeMounts:
-    - name: tmp
-      mountPath: /tmp
+  enabled: false
