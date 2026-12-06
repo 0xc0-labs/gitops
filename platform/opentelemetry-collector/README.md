@@ -33,12 +33,13 @@ Pipelines:
 | Pipeline | From | To |
 |---|---|---|
 | agent `logs` | `filelog/std` | Loki |
-| gateway `traces` | OTLP | Tempo, and the `servicegraph` connector |
+| gateway `traces` | OTLP | Tempo, and the `servicegraph` and `spanmetrics` connectors |
 | gateway `metrics` | OTLP, `servicegraph` | Prometheus (`/api/v1/otlp`) |
+| gateway `metrics/spanmetrics` | `spanmetrics` | Prometheus |
 | gateway `logs` | OTLP | Loki |
 | gateway `logs/k8s_events` | `k8sobjects/events` | Loki |
 | gateway `logs/faro` | `faro` | Loki |
-| gateway `traces/faro` | `faro` | Tempo |
+| gateway `traces/faro` | `faro` | Tempo, and the `spanmetrics` connector |
 
 The agent keeps how far it read each file in `/var/lib/otelcol` on the node
 (`file_storage`), and its exporter queue too. A restart goes on from there;

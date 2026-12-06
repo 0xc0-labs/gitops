@@ -593,19 +593,21 @@
     {
       "type": "timeseries",
       "title": "Worker spans",
-      "description": "The factory worker's spans per second by name (Tempo): what it does with no task running, such as RunActivity:poll_tracker.",
+      "description": "The factory worker's spans per second by name (span metrics): what it does with no task running, such as RunActivity:poll_tracker.",
       "transparent": true,
       "targets": [
         {
           "datasource": {
-            "type": "tempo",
-            "uid": "tempo"
+            "type": "prometheus",
+            "uid": "prometheus"
           },
-          "queryType": "traceql",
-          "query": "{resource.service.name=\"matchmark-factory-worker\"} | count_over_time() by (name)",
-          "metricsQueryType": "range",
           "refId": "A",
-          "step": "1h"
+          "expr": "sum by (span_name) (increase(traces_span_metrics_calls_total{service_name=\"matchmark-factory-worker\"}[1h]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{span_name}}",
+          "interval": "1h"
         }
       ],
       "fieldConfig": {
@@ -661,8 +663,8 @@
         }
       },
       "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "id": 12,
       "gridPos": {
@@ -670,16 +672,7 @@
         "w": 8,
         "x": 0,
         "y": 13
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^\\{?(?:[A-Za-z_.]+=)?\"?(.*?)\"?\\}?$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
+      }
     },
     {
       "type": "timeseries",

@@ -253,19 +253,21 @@
     {
       "type": "timeseries",
       "title": "Spans by name",
-      "description": "Spans per hour by name.",
+      "description": "Spans per hour by name (span metrics).",
       "transparent": true,
       "targets": [
         {
           "datasource": {
-            "type": "tempo",
-            "uid": "tempo"
+            "type": "prometheus",
+            "uid": "prometheus"
           },
-          "queryType": "traceql",
-          "query": "{resource.service.name=~\"${service:raw}\"} | count_over_time() by (name)",
-          "metricsQueryType": "range",
           "refId": "A",
-          "step": "1h"
+          "expr": "sum by (span_name) (increase(traces_span_metrics_calls_total{service_name=~\"${service:raw}\"}[1h]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{span_name}}",
+          "interval": "1h"
         }
       ],
       "fieldConfig": {
@@ -320,8 +322,8 @@
         }
       },
       "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "id": 6,
       "gridPos": {
@@ -329,33 +331,26 @@
         "w": 12,
         "x": 0,
         "y": 4
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^\\{?(?:[A-Za-z_.]+=)?\"?(.*?)\"?\\}?$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
+      }
     },
     {
       "type": "timeseries",
       "title": "p95 by name",
-      "description": "95th percentile of the service's spans by name, every kind: some services send no server span.",
+      "description": "95th percentile of the service's spans by name, every kind: some services send no server span (span metrics).",
       "transparent": true,
       "targets": [
         {
           "datasource": {
-            "type": "tempo",
-            "uid": "tempo"
+            "type": "prometheus",
+            "uid": "prometheus"
           },
-          "queryType": "traceql",
-          "query": "{resource.service.name=~\"${service:raw}\"} | quantile_over_time(duration, .95) by (name)",
-          "metricsQueryType": "range",
           "refId": "A",
-          "step": "1h"
+          "expr": "histogram_quantile(0.95, sum by (le, span_name) (increase(traces_span_metrics_duration_seconds_bucket{service_name=~\"${service:raw}\"}[1h])))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{span_name}}",
+          "interval": "1h"
         }
       ],
       "fieldConfig": {
@@ -409,8 +404,8 @@
         }
       },
       "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "id": 7,
       "gridPos": {
@@ -418,16 +413,7 @@
         "w": 12,
         "x": 12,
         "y": 4
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^\\{?(?:p=\"?[0-9.]+\"?, ?)?(?:[A-Za-z_.]+=)?\"?(.*?)\"?(?:, ?p=\"?[0-9.]+\"?)?\\}?$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
+      }
     },
     {
       "type": "timeseries",
@@ -554,18 +540,21 @@
     {
       "type": "heatmap",
       "title": "Latency distribution",
-      "description": "Durations of the service's spans over time, every kind: some services send no server span.",
+      "description": "Durations of the service's spans over time, every kind: some services send no server span (span metrics).",
       "transparent": true,
       "targets": [
         {
           "datasource": {
-            "type": "tempo",
-            "uid": "tempo"
+            "type": "prometheus",
+            "uid": "prometheus"
           },
-          "queryType": "traceql",
-          "query": "{resource.service.name=~\"${service:raw}\"} | histogram_over_time(duration)",
-          "metricsQueryType": "range",
-          "refId": "A"
+          "refId": "A",
+          "expr": "sum by (le) (increase(traces_span_metrics_duration_seconds_bucket{service_name=~\"${service:raw}\"}[$__rate_interval]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{le}}",
+          "format": "heatmap"
         }
       ],
       "fieldConfig": {
@@ -623,8 +612,8 @@
         }
       },
       "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "id": 9,
       "gridPos": {
