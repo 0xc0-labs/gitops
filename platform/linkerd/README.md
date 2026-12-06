@@ -82,8 +82,14 @@ the pod's network.
   appends again if Canal rewrites it (the MTU roll in `infrastructure`'s
   `rke2_server` does). `iptablesMode: nft` is Rocky Linux's.
 - **A pod that starts before the plugin is on its node** gets no rules, and the
-  proxy's network validator fails it; Kubernetes restarts it once the plugin is
-  there.
+  proxy's network validator fails it for good: restarting the container does not
+  redo the pod's network setup. The plugin's **repair controller**
+  (`repairController.enabled` in `values-cni.yaml`, a container of the same
+  DaemonSet) lists the pods on its node and deletes the ones whose
+  `linkerd-network-validator` failed, so their controller recreates them with
+  the redirect. It also covers a node restart: Canal rewrites its conflist and
+  the plugin adds its entry a moment later
+  ([chart values](https://github.com/linkerd/linkerd2/blob/main/charts/linkerd2-cni/values.yaml)).
 - **Native sidecar.** The proxy is an init container with `restartPolicy:
   Always` (2.20's default), so a Job or CronJob pod ends when its main
   container does.
@@ -148,6 +154,10 @@ CNI step), the plugin is the first suspect: it sits in every pod's creation.
 
 Pods already running keep the redirect rules they were created with; those
 meshed pods lose them only when they restart.
+
+With the plugin stopped, its repair controller stops too: a meshed pod created
+meanwhile fails its validator and stays failed until the plugin is back and
+deletes it, or you do.
 
 ## Meshed namespaces
 
