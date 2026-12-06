@@ -1,0 +1,27 @@
+# Not rendered by the chart under Argo CD (it writes it only for the CLI).
+# `restricted`, as the CNI plugin makes it possible; the labels are the ones the
+# chart's own namespace carries.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: linkerd
+  annotations:
+    linkerd.io/inject: disabled
+    # It holds the identity issuer's Secret.
+    argocd.argoproj.io/sync-options: Prune=false
+  labels:
+    linkerd.io/is-control-plane: "true"
+    config.linkerd.io/admission-webhooks: disabled
+    linkerd.io/control-plane-ns: linkerd
+    pod-security.kubernetes.io/enforce: restricted
+---
+# The plugin copies a binary to the host and writes its CNI config: it needs a
+# hostPath and root, so this namespace is `privileged` and nothing else runs in it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: linkerd-cni
+  labels:
+    linkerd.io/cni-resource: "true"
+    config.linkerd.io/admission-webhooks: disabled
+    pod-security.kubernetes.io/enforce: privileged

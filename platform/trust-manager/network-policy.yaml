@@ -1,0 +1,51 @@
+# Egress stays open: the API server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: trust-manager
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+# Any source: under Canal the API server comes from a node's pod-network
+# address (10.42.N.0), which no narrower rule can name.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: webhook
+  namespace: trust-manager
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: trust-manager
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 6443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: metrics-from-prometheus
+  namespace: trust-manager
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: trust-manager
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 9402
