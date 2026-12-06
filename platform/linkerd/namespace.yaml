@@ -7,6 +7,8 @@ metadata:
   name: linkerd
   annotations:
     linkerd.io/inject: disabled
+    # It holds the identity issuer's Secret.
+    argocd.argoproj.io/sync-options: Prune=false
   labels:
     linkerd.io/is-control-plane: "true"
     config.linkerd.io/admission-webhooks: disabled

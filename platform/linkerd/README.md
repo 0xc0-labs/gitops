@@ -7,8 +7,8 @@ meshed from here: each one opts in from its own manifests.
 
 | Piece | Where | Notes |
 |---|---|---|
-| `linkerd-crds`, `linkerd-control-plane` | namespace `linkerd`, `restricted` | identity, destination (with the policy controller) and the proxy injector, one replica each |
-| `linkerd2-cni` | namespace `linkerd-cni`, `privileged` | a DaemonSet on every node, the sandbox node included |
+| `linkerd-crds`, `linkerd-control-plane` | namespace `linkerd`, `restricted` | identity, destination (with the policy controller) and the proxy injector, three replicas each, one per `infra` node, with a PodDisruptionBudget (`maxUnavailable: 1`) |
+| `linkerd2-cni` | namespace `linkerd-cni`, `privileged` | a DaemonSet on every node but the sandbox node (`0xc0.cc/pool: sandbox`), which keeps a plain Canal chain |
 | trust anchor, identity issuer, webhook certificates | `certificates.yaml` | cert-manager and trust-manager (`platform/trust-manager`) |
 
 ## Channel and version
@@ -28,11 +28,11 @@ by hand:
   pins each chart (`2026.12.1` is `edge-26.12.1`) and the values files pin
   the images by tag and digest: the control plane's controller image, the
   proxy and the CNI plugin (`v1.7.1` goes with this release).
-- Renovate may propose a new tag. **Nobody merges it automatically**: it is
-  read (the release notes of the edge release), tried on staging (a meshed
-  staging namespace, once one exists) and merged by hand, with the digests
-  bumped in the same PR. This repo holds no Renovate configuration to mark
-  the package, so the rule is kept here and in review.
+- **A bump is an issue, and it is done by hand.** The org runs no Renovate
+  configuration, so nothing proposes a new tag: someone opens an issue for it,
+  reads the edge release's notes, tries it on staging (a meshed staging
+  namespace, once one exists) and merges a PR that moves the charts and the
+  three digests together.
 
 ## Certificates
 
@@ -90,7 +90,64 @@ the pod's network.
 - **`platform/admission-policies`.** The two policies look at a pod's
   `nodeSelector` and affinity in namespaces labelled `0xc0.cc/pool: apps`; the
   injector adds neither, so an injected pod passes as before. `linkerd` and
-  `linkerd-cni` carry no pool label and their pods set no selector.
+  `linkerd-cni` carry no pool label; the control plane's node affinity names
+  `infra`, not `apps`, which the guard allows there.
+
+## High availability and resources
+
+A meshed pod cannot start while identity or destination is down, so the control
+plane follows the chart's HA values (`values-ha.yaml` of `linkerd-control-plane`):
+three replicas, required anti-affinity on the hostname, and a PodDisruptionBudget
+for each. Required node affinity keeps them on `infra`, the only pool without a
+taint. One deliberate difference: `webhookFailurePolicy` stays `Ignore`, not the
+HA values' `Fail`, because the injector's webhook covers every namespace but a
+few and a failing one would stop pods cluster-wide.
+
+Requests the control plane adds (containers with a request, proxies included,
+three replicas each):
+
+| Deployment | Per pod | Three pods |
+|---|---|---|
+| `linkerd-destination` | 300m, 120Mi | 900m, 360Mi |
+| `linkerd-identity` | 200m, 30Mi | 600m, 90Mi |
+| `linkerd-proxy-injector` | 200m, 70Mi | 600m, 210Mi |
+| **Total** | | **2.1 CPU, 660Mi** |
+
+The policy controller sets no request. Every injected proxy also requests
+100m and 20Mi, limited to 250Mi (the chart's HA default, `proxy.resources`); a
+workload changes it with the `config.linkerd.io/proxy-cpu-request` and
+`proxy-memory-request`/`-limit` annotations. The measured use is on the
+dashboard.
+
+## Rolling back the CNI plugin
+
+If pods stop being created on a node after a sync (their sandbox fails in the
+CNI step), the plugin is the first suspect: it sits in every pod's creation.
+
+1. Stop the plugin: pause the `linkerd` Application's auto-sync, or Argo CD
+   recreates what you delete, then delete the DaemonSet
+   (`kubectl -n linkerd-cni delete ds linkerd-cni`) or just its pod on the
+   node. On `SIGTERM` the `install-cni` container removes what it added: the
+   installer's `Remove()` takes the plugin out of the node's CNI config and
+   deletes its binary and kubeconfig
+   ([`cni-install/main.go`](https://github.com/linkerd/linkerd2-proxy-init/blob/cni-plugin/v1.7.1/cni-install/main.go),
+   [`internal/cni/remove.go`](https://github.com/linkerd/linkerd2-proxy-init/blob/cni-plugin/v1.7.1/internal/cni/remove.go),
+   tag `cni-plugin/v1.7.1`). The chart's `preStop` hook gives it 15 seconds.
+2. Check it, read-only, on the node: `/etc/cni/net.d/10-canal.conflist` lists
+   Canal's plugins and no `linkerd-cni` entry, and `/opt/cni/bin/linkerd-cni`
+   is gone. A `.conflist` that still names `linkerd-cni` means the cleanup did
+   not run (a `SIGKILL`, a node that lost power): edit the file to remove that
+   one plugin entry, as root, on that node; Canal reads it again for the next
+   pod.
+3. While the plugin runs, it watches the directory with inotify and inserts its
+   entry again whenever the file changes
+   ([`watch_fs.go`](https://github.com/linkerd/linkerd2-proxy-init/blob/cni-plugin/v1.7.1/internal/cni/watch_fs.go)),
+   so an entry removed by hand is put back. Stop the DaemonSet first. Whether
+   Canal rewrites its conflist on its own (it does when its pods restart, as in
+   the MTU roll) matters only then: the plugin adds its entry again.
+
+Pods already running keep the redirect rules they were created with; those
+meshed pods lose them only when they restart.
 
 ## Meshed namespaces
 

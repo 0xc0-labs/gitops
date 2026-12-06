@@ -6,3 +6,13 @@ destCNINetDir: /etc/cni/net.d
 destCNIBinDir: /opt/cni/bin
 # Rocky Linux's iptables is nftables-based.
 iptablesMode: nft
+# Not on the sandbox node (0xc0.cc/pool: sandbox, gVisor): it keeps a plain
+# Canal chain, as no sandbox is meshed (workspace#349). The chart's toleration
+# for every taint stays, so the plugin reaches the tainted apps pool.
+nodeAffinity:
+  requiredDuringSchedulingIgnoredDuringExecution:
+    nodeSelectorTerms:
+      - matchExpressions:
+          - key: 0xc0.cc/pool
+            operator: NotIn
+            values: [sandbox]

@@ -17,6 +17,10 @@ kind: Certificate
 metadata:
   name: linkerd-trust-anchor
   namespace: cert-manager
+  annotations:
+    # A pruned Certificate takes its anchor with it: every proxy's trust
+    # would change at once.
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   isCA: true
   commonName: root.linkerd.cluster.local

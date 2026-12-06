@@ -17,7 +17,13 @@ helmCharts:
 resources:
   - namespace.yaml
   - network-policy.yaml
-# No pruning: deleting its CRD deletes every Bundle, and with them the
-# ConfigMaps the mesh reads its trust anchor from.
-commonAnnotations:
-  argocd.argoproj.io/sync-options: Prune=false
+# Its CRD alone is not pruned: deleting it deletes every Bundle, and with them
+# the ConfigMaps the mesh reads its trust anchor from. Not the whole component:
+# Argo CD reads the option from the live object.
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      - op: add
+        path: /metadata/annotations/argocd.argoproj.io~1sync-options
+        value: Prune=false

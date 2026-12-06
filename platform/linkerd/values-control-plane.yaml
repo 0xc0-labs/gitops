@@ -6,6 +6,14 @@ proxy:
     version: edge-26.12.1@sha256:d4e216159cbf826d0f475ced182a93c21ce667214c311d251a988bfa0a40608f
   # 2.20's default, stated: a Job's pod ends when its main container does.
   nativeSidecar: true
+  # The chart's HA defaults for every injected proxy; a workload overrides
+  # them with the config.linkerd.io/proxy-* annotations.
+  resources:
+    cpu:
+      request: 100m
+    memory:
+      request: 20Mi
+      limit: 250Mi
 # The proxy's init container would need NET_ADMIN, which `restricted` Pod
 # Security refuses: the CNI plugin sets the rules instead (platform/linkerd).
 cniEnabled: true
@@ -30,3 +38,46 @@ podMonitor:
   enabled: false
 # No telemetry to Buoyant.
 disableHeartBeat: true
+# High availability, the chart's values-ha.yaml (its `highAvailability`): a
+# meshed pod cannot start while identity or destination is down, so each of the
+# three runs in three replicas, one per node (required anti-affinity on the
+# hostname), with a PodDisruptionBudget. Placed on the infra pool, whose three
+# nodes are the only untainted ones.
+highAvailability: true
+controllerReplicas: 3
+enablePodDisruptionBudget: true
+controller:
+  podDisruptionBudget:
+    maxUnavailable: 1
+deploymentStrategy:
+  rollingUpdate:
+    maxUnavailable: 1
+    maxSurge: 25%
+enablePodAntiAffinity: true
+nodeAffinity:
+  requiredDuringSchedulingIgnoredDuringExecution:
+    nodeSelectorTerms:
+      - matchExpressions:
+          - key: 0xc0.cc/pool
+            operator: In
+            values: [infra]
+controllerResources: &controllerResources
+  cpu:
+    request: 100m
+  memory:
+    request: 50Mi
+    limit: 250Mi
+destinationResources: *controllerResources
+proxyInjectorResources: *controllerResources
+spValidatorResources: *controllerResources
+heartbeatResources: *controllerResources
+identityResources:
+  cpu:
+    request: 100m
+  memory:
+    request: 10Mi
+    limit: 250Mi
+# Not the HA values' `Fail`: the injector's webhook covers every namespace but
+# a few, so a failing one would stop pods cluster-wide. With three replicas
+# and a budget an outage is unlikely.
+webhookFailurePolicy: Ignore

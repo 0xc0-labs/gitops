@@ -38,7 +38,15 @@ resources:
   - network-policy.yaml
   - monitoring.yaml
 
-# No pruning: deleting its CRDs deletes every ServiceProfile and policy
-# resource of a meshed application.
-commonAnnotations:
-  argocd.argoproj.io/sync-options: Prune=false
+# Pruning would hurt in three places, so each opts out of it, not the whole
+# component, since Argo CD reads the option from the live object and a
+# component-wide one is hard to take back: the CRDs (deleting one deletes every
+# ServiceProfile and policy resource of a meshed application), the trust
+# anchor's Certificate and the Namespaces, in their own manifests.
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      - op: add
+        path: /metadata/annotations/argocd.argoproj.io~1sync-options
+        value: Prune=false
