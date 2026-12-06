@@ -84,9 +84,9 @@ spec:
         - protocol: TCP
           port: 587
 ---
-# The setup Job's second container and the login key's Job write a Secret
-# with kubectl, and the application's refresh Job (`identity-refresh.yaml`)
-# annotates a VaultStaticSecret. The rule names the three RKE2 servers
+# The setup Job's second container writes a Secret with kubectl, and the
+# application's refresh Job (`identity-refresh.yaml`) annotates a
+# VaultStaticSecret. The rule names the three RKE2 servers
 # (infrastructure's `servers`): the policy sees the endpoints of the
 # `kubernetes` Service, not its address.
 apiVersion: networking.k8s.io/v1
@@ -100,7 +100,6 @@ spec:
         operator: In
         values:
           - setup
-          - login-key
           - refresh
   policyTypes:
     - Egress
@@ -116,29 +115,8 @@ spec:
         - protocol: TCP
           port: 6443
 ---
-# The Login UI calls Zitadel's API.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: login-to-zitadel
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: zitadel-login
-  policyTypes:
-    - Egress
-  egress:
-    - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: zitadel
-              app.kubernetes.io/component: start
-      ports:
-        - protocol: TCP
-          port: 8080
----
-# Ingress: the gateway, the Login UI and the scrape. The application's pods
-# are the overlay's.
+# Ingress: Traefik, whose one route here is the internal one (`routes.yaml`),
+# and the scrape. The application's pods are the overlay's.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -158,9 +136,6 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: traefik
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: zitadel-login
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
@@ -170,38 +145,6 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: login-ingress
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: zitadel-login
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: traefik
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: traefik
-      ports:
-        - protocol: TCP
-          port: 3000
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: prometheus
-      ports:
-        - protocol: TCP
-          port: 9464
 ---
 # The setup Job's `issue` step writes the first administrator's two rows into
 # the application's database. `platform/postgres/network-policy.yaml` admits it.

@@ -364,12 +364,13 @@ already reads.
 The namespace denies by default. Each piece's port 8080 is open to Traefik's
 pods alone. The single piece's pods, `cauce-api`'s and the migration's reach
 DNS, PostgreSQL's 5432 and the collector's 4318, and nothing else; in staging,
-`cauce-api` and the migration also reach Zitadel's 8080 (Identity). `cauce-web`
+`cauce-api` also reaches Zitadel's 8080 (Identity), and the migration does not:
+it reads no `IDP_` variable. `cauce-web`
 reaches DNS and the collector's 4318 only: not PostgreSQL, not the API. The
-policies of `platform/postgres` and `staging/zitadel` that name Cauce's pods
-admit `cauce-api` too; `platform/postgres` admits it in `cauce-staging` alone,
-and production's own change adds it there. `cauce` stays in them while
-production runs the single piece. The identity setup Job's pods
+policies of `platform/postgres` that name Cauce's pods admit `cauce-api` too,
+in `cauce-staging` alone, and production's own change adds it there. `cauce`
+stays in them while production runs the single piece. `staging/zitadel`'s policies
+name `cauce-api` and the identity setup Job alone. The identity setup Job's pods
 (`cauce-identity-setup`) reach DNS, Zitadel's 8080, PostgreSQL's 5432, Vault's
 8200 (`platform/vault` names them) and the collector's 4318, and nothing else
 (Identity setup).
@@ -386,14 +387,19 @@ the application's people sign in through (operator decision, 2026-12-04: one
 instance per product and per environment). It is the recipe in
 `base/zitadel`, included by `staging/zitadel` and that by
 `staging/kustomization.yaml`, so it is part of the `cauce-staging`
-Application, in its namespace: Zitadel, its Login UI (one replica each) and the
-database `cauce-id-staging`. The sections under this one say how it is built.
+Application, in its namespace: Zitadel (one replica) and the database
+`cauce-id-staging`. It runs no Login UI: people sign in on Cauce's own pages,
+which call Zitadel's API from `cauce-api`, and the console signs in on the
+login built into Zitadel's binary. The sections under this one say how it is
+built.
 
 | | |
 |---|---|
-| Address | `https://cauce-id-staging.0xc0.cc`, public: the sign-in pages and OpenID Connect only, `noindex` |
-| Console | `https://cauce-id-staging.int.0xc0.cc/ui/console`, over WARP only, as `owner` |
-| From the application's pods | `http://zitadel.cauce-staging.svc.cluster.local:8080`, `Host: cauce-id-staging.0xc0.cc` |
+| Public address | none: the instance is not on the Internet (operator decision, 2026-12-05) |
+| Its domain | `cauce-id-staging.int.0xc0.cc`, its `ExternalDomain`: a name of the WARP-only zone (The instance's domain) |
+| Console | `https://cauce-id-staging.int.0xc0.cc/ui/console`, over WARP only, as `owner` (The console) |
+| From `cauce-api` | `http://zitadel.cauce-staging.svc.cluster.local:8080`, with `x-zitadel-instance-host: cauce-id-staging.int.0xc0.cc` and `x-zitadel-public-host: cauce-staging.0xc0.cc`, Cauce's origin, its issuer (From inside the cluster) |
+| From the identity setup Job | the same Service, with `Host: cauce-id-staging.int.0xc0.cc`, the authority of its own `IDP_ISSUER` |
 | Database | `cauce-id-staging`, its role of the same name, on the shared PostgreSQL |
 
 The operator writes its secrets (`vault`'s README, Writing or rotating a
@@ -403,7 +409,6 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 |---|---|---|
 | `masterkey` | `masterkey` | `zitadel-masterkey` (`base/zitadel/vault-secrets.yaml`): 32 characters, read at every start |
 | `database` | `password` | `zitadel-database`, and `platform/postgres` for the role's password; Zitadel restarts when it changes |
-| `login-session` | `secret` | `zitadel-login-session`: signs the Login UI's cookie; the Login UI restarts when it changes |
 | `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made |
 | `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one |
 | `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's; read by the setup Job's first step alone |
@@ -416,16 +421,14 @@ gives Zitadel as `ZITADEL_SYSTEMDEFAULTS_MULTIFACTORS_OTP_ISSUER`. Every
 instance writes its own: production's, when it has one, is `otp_issuer=Cauce`.
 
 **The pin** is Zitadel's own, in `staging/zitadel/kustomization.yaml`
-(`images:`: Zitadel, the Login UI and the two tool images, each by tag and
-digest) and the chart's `version` in `base/zitadel/kustomization.yaml`,
+(`images:`: Zitadel and the tool images, each by tag and digest) and the chart's `version` in `base/zitadel/kustomization.yaml`,
 never in `staging/kustomization.yaml`, whose `images:` and `release` the
 promoter reads. The operator moves it, by a PR of its own, staging first:
 nothing promotes it.
 
 **A rollback is a restore, never a downgrade.** Zitadel migrates its schema
 forward at each start and does not undo it, so an older version cannot run on a
-database a newer one has touched. To go back: scale Zitadel and the Login UI
-to zero, restore the last dump of `cauce-id-staging` (`postgres-dumps/`, nightly),
+database a newer one has touched. To go back: scale Zitadel to zero, restore the last dump of `cauce-id-staging` (`postgres-dumps/`, nightly),
 and pin the version that dump was made with.
 
 **The master key is the one thing a dump cannot restore.** The dump holds the
@@ -463,15 +466,15 @@ instance yet, and an environment gets one only by including its own
 so `base/zitadel/values.yaml` varies nothing: what differs per instance is the
 ConfigMap `zitadel-instance` (`<env>/zitadel/kustomization.yaml`), which the
 chart's `env` reads, and the `images:` pins. A new instance writes those, a
-`namespace`, and the `replacements` that put its domains in the routes and its
-namespace in the Vault paths. It needs the application's `vault-secrets`
+`namespace`, and the `replacements` that put its domain in the route and the
+Jobs and its namespace in the Vault paths. It needs the application's `vault-secrets`
 VaultAuth, `default-deny` and `dns` policies in that namespace.
 
 ### Why the chart is pinned where it is
 
 The chart is `zitadel` 10.5.0, the latest stable (11.0.0 is still in beta),
-and `staging/zitadel` pins both images to v4.21.0, the product's current stable
-release. The first instance was made with v4.19.2, the chart's appVersion: the
+and `staging/zitadel` pins Zitadel's image to v4.21.0, the product's current
+stable release. The first instance was made with v4.19.2, the chart's appVersion: the
 combination its authors released and tried together. v4.21.0 followed as a
 change of its own, the first rehearsal of an upgrade. The chart did not need to
 move: the notes from v4.19.2 to v4.21.0 rename or remove no key the recipe sets,
@@ -496,30 +499,26 @@ An upgrade is a PR of its own, in this order:
 
 2. **The pull request.** It reads the release notes from the running version to
    the one pinned and lists what changes for this instance: keys the recipe sets
-   (the chart's `env` and `base/zitadel/values.yaml`), schema migrations, Login V2
-   and the first-instance settings, and what the API the application calls
-   changes or deprecates. It moves both images together, tag and digest, and
-   shows the diff of `kustomize build --enable-helm apps/cauce/staging` against
-   `main`: only the images.
-3. **The proofs.** Before the merge, that the new images hold what the recipe
-   calls by name (`crane export <image> - | tar -t`: `app/zitadel` in the
-   Zitadel image, `app/entrypoint.sh` and `usr/local/bin/node` in the Login UI's,
-   with the same user and entrypoint as the running version). After the sync:
-   `zitadel` and `zitadel-login` ready on the new images, `zitadel-setup`
-   completed, the discovery document and the sign-in page answering on the public
-   address, the console answering over WARP, and no error in the pods' logs.
+   (the chart's `env` and `base/zitadel/values.yaml`), schema migrations, the
+   login built into the binary (the console's), the setup phase's repeatable
+   steps (`config_change` among them: The instance's domain) and the
+   first-instance settings, and what the API the application calls changes or
+   deprecates. It moves the image, tag and digest, and shows the diff of
+   `kustomize build --enable-helm apps/cauce/staging` against `main`: only the
+   image.
+3. **The proofs.** Before the merge, that the new image holds what the recipe
+   calls by name (`crane export <image> - | tar -t`: `app/zitadel`, with the
+   same user and entrypoint as the running version). After the sync: `zitadel`
+   ready on the new image, `zitadel-setup` completed, the identity setup Job's
+   second run writing nothing, a sign-in on Cauce's own `/login`, the console
+   answering over WARP, and no error in the pods' logs.
 
-### Which image makes the login key
+### The tool images
 
-`zitadel-login-key` has two containers because no one image has both tools:
-`alpine/k8s` brings `kubectl` and no `openssl` (it failed with `openssl: not
-found`, #900), and `alpine/openssl` brings `openssl` and no `kubectl`. The init
-container `make-key` (`alpine/openssl`) writes the pair into an `emptyDir`;
-`login-key` (`alpine/k8s`) stores it as the Secret, unless it exists. The
-binaries each pinned image holds were listed with `crane export <image> - |
-tar -t`: `usr/bin/openssl` in `alpine/openssl`, `usr/bin/kubectl` in
-`alpine/k8s` (the chart's `zitadel-machinekey` container calls `kubectl`), and
-`usr/bin/wait4x` in `wait4x/wait4x`.
+The binaries the pinned tool images hold were listed with `crane export
+<image> - | tar -t`: `usr/bin/kubectl` in `alpine/k8s` (the chart's
+`zitadel-machinekey` container and `cauce-identity-refresh` call `kubectl`),
+and `usr/bin/wait4x` in `wait4x/wait4x`.
 
 ### Sync order
 
@@ -531,10 +530,10 @@ Helm hook annotation and `base/zitadel/kustomization.yaml` makes the Jobs Sync h
 |---|---|
 | 0 | the Secrets of Vault, the policies, the ServiceAccounts |
 | 1 | the application's migration hook (Order of a sync) |
-| 4 | `zitadel-login-key` and `zitadel-init` |
-| 5 | `zitadel-setup`: the first instance, and the machine key into a Secret |
-| 6 | the Deployments `zitadel` and `zitadel-login` |
-| 7 | the routes `zitadel` and `zitadel-internal` |
+| 4 | `zitadel-init` |
+| 5 | `zitadel-setup`: the first instance once, the instance's domain when it changes (The instance's domain), and the machine key into a Secret |
+| 6 | the Deployment `zitadel` |
+| 7 | the route `zitadel-internal` |
 | 8 | `cauce-identity-setup`: the application's setup (Identity setup) |
 | 9 | the application's Secret of the provider, and the Job that has VSO read it again (Sign-in) |
 | 10, 11 | the application's two Deployments (Sign-in) |
@@ -548,7 +547,7 @@ under trial, and its failure never held the application's release
 candidates); it was reversed when the provider became required.
 
 Each Job is deleted before its creation (`BeforeHookCreation`), so every sync
-runs them again; all four are idempotent. The chart's cleanup Job, a Helm
+runs them again; every one is idempotent. The chart's cleanup Job, a Helm
 post-delete hook, is off: Argo CD never deletes a release.
 
 ### Backend protocols
@@ -557,11 +556,9 @@ Traefik's Gateway provider (v3.7.13, `pkg/provider/kubernetes/gateway/httproute.
 accepts no application protocol on a port but `http`, `https`,
 `kubernetes.io/h2c`, `kubernetes.io/ws` and `kubernetes.io/wss`, and a
 backend with another leaves its route `ResolvedRefs False`
-(`UnsupportedProtocol`). The chart 10.5.0 gives `zitadel-login` the
-`kubernetes.io/http` that Kubernetes defines but Traefik refuses, so
-`values.yaml` sets `login.service.appProtocol: http`. `zitadel`'s
-`kubernetes.io/h2c` is accepted and stays: the API serves gRPC and HTTP/2
-over cleartext.
+(`UnsupportedProtocol`). The chart 10.5.0 gives `zitadel`'s port
+`kubernetes.io/h2c`, which is accepted and stays: the API serves gRPC and
+HTTP/2 over cleartext.
 
 ### The database
 
@@ -700,14 +697,15 @@ exactly as before.
 |---|---|---|
 | `IDP_ISSUER` | Cauce's own origin, `https://` and the host of its route (`staging/httproute.yaml`) | yes |
 | `IDP_INSTANCE_HOST` | the instance's own domain, `zitadel-instance`'s `external_domain` (its `ExternalDomain`) | yes |
-| `IDP_INTERNAL_URL` | `http://zitadel.<namespace>.svc.cluster.local:8080`: the server makes no TLS connection, it calls the Service with the instance's `Host` | yes |
+| `IDP_INTERNAL_URL` | `http://zitadel.<namespace>.svc.cluster.local:8080`: the server makes no TLS connection, it calls the Service with the instance's host in `x-zitadel-instance-host` (From inside the cluster) | yes |
 | `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET` | `client_id`, `client_secret` | yes |
 | `IDP_PROJECT_ID` | `project_id`: the project whose roles claim is read | yes |
 | `IDP_LOGIN_KEY` | `login_key`: the login client's key, of the service user `cauce-login` | yes |
 
-The setup Job's own `IDP_ISSUER` is not this one: it is the instance's public
-address, because its bootstrap key's token is made for the instance. That
-moves with the removal of the old button, not before.
+The setup Job's own `IDP_ISSUER` is not this one: it is the instance's own
+address, `https://` and its domain (The instance's domain), because its
+bootstrap key's token is made for the instance. The overlay writes both from
+`external_domain`, so they move together.
 
 **`cauce-web` is given one variable of it, `IDP_ISSUER`, and none of the
 Secret.** It draws the application's own sign-in pages (`/login`,
@@ -830,92 +828,108 @@ database restores everything but this key: without it the restored instance
 cannot decrypt. It is the one thing to keep apart. The key is 32 characters
 and is never rotated: a new key does not re-encrypt the old data.
 
-### The public route
+### The instance's domain
 
-`base/zitadel/routes.yaml`'s `zitadel` route, on `websecure-0xc0-cc` with
-`gateway.0xc0.cc/public: "true"`, forwards only:
+The instance's own domain, its `ExternalDomain` (`external_domain` of the
+ConfigMap `zitadel-instance`), is `cauce-id-staging.int.0xc0.cc`, a name of the
+WARP-only zone: external-dns never publishes under `int.0xc0.cc`, and no route
+of the instance carries the `public` annotation. `ExternalSecure` stays on and
+`ExternalPort` at 443: the issuer is `https` whatever the scheme of the call.
+The instance is not on the Internet (operator decision, 2026-12-05: the form is
+Cauce's, and Zitadel only checks).
 
-| Path | To |
-|---|---|
-| `/ui/v2/login` | the Login UI |
-| `/.well-known/`, `/oauth/v2/`, `/oidc/v1/`, `/assets/v1/` | Zitadel: OpenID Connect and the branding the Login UI loads |
+Until gitops#971 the domain was `cauce-id-staging.0xc0.cc`, public, with a
+route for the Login UI and OpenID Connect. It was moved the one way an instance
+changes (One path, above): by running the setup phase again with the new
+`ExternalDomain`, never by making the instance anew. What the setup phase of
+Zitadel v4.21.0 does then, read in its source (`cmd/setup/config_change.go`,
+`ChangeSystemConfig` in `internal/command/instance.go`,
+`internal/command/system_model.go`, `internal/command/instance_domain.go`):
 
-Everything else, `/ui/console`, `/management`, `/admin`, `/v2` and the gRPC
-services included, has no rule, and Traefik answers 404. The route sends
-`X-Robots-Tag: noindex, nofollow` and no framing (`zitadel-headers`), and is
-rate-limited by `Cf-Connecting-Ip` (`zitadel-rate-limit`), 20 a second with a
-burst of 100: one page of the Login UI loads a few dozen files. Zitadel sets
-its own Content-Security-Policy; Traefik adds HSTS and the rest.
+- Its repeatable step `config_change` compares the `ExternalDomain`,
+  `ExternalPort` and `ExternalSecure` of its last run with the configured ones,
+  and runs only when one differs.
+- It adds the new name as a domain of the instance (not a generated one), adds
+  the generated domain again under the new name (its label, then
+  `.cauce-id-staging.int.0xc0.cc`), and appends to the console's application
+  the redirect and post-logout URIs of the new name.
+- It removes nothing and sets no primary domain: the old name stays in the
+  instance's list of domains, still its primary, and the console keeps the old
+  URIs beside the new. `RemoveInstanceDomain` can remove the old name (it
+  refuses only a generated domain); nothing here does. No route reaches the
+  instance by it, and inside the namespace only `cauce-api` and the setup Job
+  may call the Service.
+- A name that is a trusted domain can also become an instance domain: the two
+  lists keep separate unique constraints (`instance_domain`, global, and
+  `trusted_domain`, per instance), and `cauce-id-staging.int.0xc0.cc` was the
+  trusted domain the console used before.
+
+What the first instance stored with the old name keeps it: the login names
+end in `@cauce.cauce-id-staging.0xc0.cc` (the organization's domain, made from
+its name and the first `ExternalDomain`), a stored value and not a DNS name.
 
 ### The console
 
 The operator signs in to the console over WARP, at
 `https://cauce-id-staging.int.0xc0.cc/ui/console`, as `owner` with the
-password from Vault.
+password from Vault, on the login built into Zitadel's binary: the instance's
+feature `LoginV2.Required` is off, and Cauce's setup step keeps it so. Its
+redirect URIs for this name are the ones the setup phase added when the domain
+moved (The instance's domain).
 
-Zitadel serves an instance by the host of the request. The internal route
-(`zitadel-internal`, on the `internal` listener, no `public` annotation)
-answers `cauce-id-staging.int.0xc0.cc`, which is a trusted domain of the
-instance (`FirstInstance.TrustedDomains`, from `internal_domain`). It sets two
-headers on every rule and for both backends, the API and the Login UI:
-`X-Zitadel-Instance-Host`, the instance's own domain, so the instance is
-found, and `X-Zitadel-Public-Host`, the internal name, so the console and the
-discovery document name that host as their issuer and the person stays on it.
-This is the second-trusted-host way, not the same name on the internal
-gateway: the public name resolves to the public tunnel.
+The route `zitadel-internal` (`base/zitadel/routes.yaml`, on the `internal`
+listener, no `public` annotation) answers that name with one rule, to Zitadel,
+and sets two headers to it: `X-Zitadel-Instance-Host`, so the instance is found
+by its domain, and `X-Zitadel-Public-Host`, so the console and the discovery
+document name it as their issuer and the person stays on it. With the name the
+instance's own domain they say what `Host` says; they stay so the route does
+not depend on what Traefik forwards. Zitadel's
+[advisory GHSA-pfrf-9r5f-73f5][zitadel-advisory] names
+`x-zitadel-instance-host` as the header a proxy sets to pick the instance, and
+the public host header was checked against the Service, through a
+port-forward, while the name was a trusted domain (gitops#902).
 
-Zitadel's [API reference][zitadel-trusted-domains] describes trusted domains
-as the ones "trusted to be used as public hosts", and its
-[advisory GHSA-pfrf-9r5f-73f5][zitadel-advisory] names `x-zitadel-instance-host`
-as the header a proxy sets to pick the instance. Neither page spells out
-`X-Zitadel-Public-Host`: that it sets the public host was checked against the
-Service, through a port-forward (gitops#902). With it, `environment.json` and
-`/.well-known/openid-configuration` name the internal host as issuer; without
-it the issuer is the public one, and the console's Content Security Policy
-blocks the discovery request.
+Traefik's pods serve the `internal` entrypoint and the public `websecure` one
+alike, and a NetworkPolicy sees the pod, not the entrypoint: the policy that
+admits Traefik to Zitadel's 8080 cannot tell them apart. What keeps the
+instance off the Internet is that its one route is on the `internal` listener,
+with a name external-dns never publishes.
 
-Not proven: that the console's sign-in completes through that host. The
-console is an OpenID Connect application of the instance, and its redirect
-URIs are those the instance made for its own domains; if the trusted domain
-is not among them the sign-in ends in a redirect error. The first sign-in is
-the operator's. If it fails there, the fix is a redirect URI on the console
-application or the same name on the internal gateway, in a follow-up.
-
-[zitadel-trusted-domains]: https://zitadel.com/docs/reference/api/instance/zitadel.instance.v2.InstanceService.AddTrustedDomain
 [zitadel-advisory]: https://osv.dev/vulnerability/GHSA-pfrf-9r5f-73f5
 
 ### From inside the cluster
 
-An application's pods call the API at
-`http://zitadel.<namespace>.svc.cluster.local:8080` (HTTP/2 cleartext, as the
-Service's `appProtocol` says) with `Host: <external domain>`
-(`cauce-id-staging.0xc0.cc`): the instance is chosen by that host, and
-the issuer in the tokens is the public address. The Login UI does exactly
-that (`CUSTOM_REQUEST_HEADERS` in its configuration); `X-Zitadel-Instance-Host`
-and `X-Zitadel-Public-Host` with the same value do the same where a client
-cannot set `Host`. Only the application's pods may connect: `staging/zitadel`'s
-`cauce-to-zitadel` and `zitadel-from-cauce` name them, and a Job of the
-application that calls Zitadel carries the label
-`app.kubernetes.io/name: cauce-identity-setup`.
+`cauce-api` calls the API at `http://zitadel.<namespace>.svc.cluster.local:8080`
+(HTTP/2 cleartext, as the Service's `appProtocol` says) with
+`x-zitadel-instance-host`, the instance's domain (`IDP_INSTANCE_HOST`), and
+`x-zitadel-public-host`, Cauce's origin, the host of its `IDP_ISSUER`: the
+instance is chosen by the first, and the issuer is Cauce's, a trusted domain of
+the instance that the setup step keeps. The setup Job calls the same Service
+with `Host` the instance's domain, the host of its own `IDP_ISSUER`: its
+bootstrap key's assertion is made for that issuer. Only those two may connect:
+`staging/zitadel`'s `cauce-to-zitadel` and `zitadel-from-cauce` name them, and
+a Job of the application that calls Zitadel carries the label
+`app.kubernetes.io/name: cauce-identity-setup`. Zitadel's pods also admit
+Traefik (The console) and Prometheus's scrape of `/debug/metrics`
+(`base/zitadel/network-policy.yaml`).
 
 ### Observability
 
 - Traces by OTLP/HTTP to `otel-gateway.opentelemetry.svc.cluster.local:4318`,
   from Zitadel (`Instrumentation.Trace`).
-- Metrics: the chart's two ServiceMonitors, Zitadel's `/debug/metrics` and the
-  Login UI's `/metrics`; Prometheus reaches both through the policies.
+- Metrics: the chart's ServiceMonitor, Zitadel's `/debug/metrics`; Prometheus
+  reaches it through the policies.
 - Logs: JSON lines on stderr, which the node agent reads. They are Zitadel's
   own `slog` JSON, `time`, `level`, `msg` and the attributes of the event,
   not the OpenTelemetry line shape of the org's applications: in Loki read
-  them with `| json`, and take the level from `level`. The Login UI writes
-  Next.js's lines, which are not JSON.
+  them with `| json`, and take the level from `level`.
 - Not here: RUM, which is for an application's own front.
 
 ### Resources
 
 An estimate, not a measure. Zitadel 100m and 256Mi requested, 512Mi limit;
 its init and setup Jobs 50m and 128Mi, 512Mi limit (the setup Job runs the
-projections); the Login UI 50m and 128Mi, 256Mi limit. No CPU limit. They are set from what the instance uses once it runs, in a
+projections). No CPU limit. They are set from what the instance uses once it runs, in a
 follow-up: nothing could be measured before the first sync.
 
 [design-platform]: https://github.com/0xc0-labs/workspace/blob/main/docs/design/platform.md

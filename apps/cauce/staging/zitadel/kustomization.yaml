@@ -10,8 +10,9 @@ resources:
 configMapGenerator:
   - name: zitadel-instance
     literals:
-      - external_domain=cauce-id-staging.0xc0.cc
-      - internal_domain=cauce-id-staging.int.0xc0.cc
+      # The instance's own domain, its `ExternalDomain`: a name of the
+      # WARP-only zone, never published (../../README.md, Identity).
+      - external_domain=cauce-id-staging.int.0xc0.cc
       - database=cauce-id-staging
       - smtp_from=cauce-staging@0xc0.cc
       - smtp_from_name=Cauce (staging)
@@ -21,9 +22,6 @@ images:
   - name: ghcr.io/zitadel/zitadel
     newTag: v4.21.0
     digest: sha256:07029b6b0690a089f4f518f6c0ef8a9b9ec30045a2514af139de4170e7b933c4
-  - name: ghcr.io/zitadel/zitadel-login
-    newTag: v4.21.0
-    digest: sha256:1a549d603810df9086c54b95c30f2d1a9e38f7e85a8dc30aa650f18eb5dcf24c
   - name: docker.io/wait4x/wait4x
     newTag: "3.6"
     digest: sha256:bec7ac18547781d854562c3729d3195c3880116d6758c49fdf4573ad58805f14
@@ -35,9 +33,6 @@ images:
   - name: docker.io/hashicorp/vault
     newTag: 2.0.4
     digest: sha256:5be49781ecf78bfe775c5309c6a4d9f4e9e040b6c885c99eb2b12fb69855e1a2
-  - name: docker.io/alpine/openssl
-    newTag: 3.5.9
-    digest: sha256:b5d60ce9b9a318fa4efda9b0cd2111fa1e536342072885e8e2ce37c40f653ed9
 replacements:
   # Each Vault path starts with the namespace (../../base/zitadel/vault-secrets.yaml).
   - source:
@@ -54,7 +49,8 @@ replacements:
       name: zitadel-instance
       fieldPath: data.external_domain
     targets:
-      # The setup Job's issuer, the instance's public address.
+      # The setup Job's issuer: its bootstrap key's token is made for the
+      # instance, by its own domain.
       - select: {kind: Job, name: cauce-identity-setup}
         fieldPaths:
           - spec.template.spec.initContainers.[name=issue].env.[name=IDP_ISSUER].value
@@ -63,12 +59,13 @@ replacements:
       # And the instance's host, which the API reads.
       - select: {kind: VaultStaticSecret, name: cauce-identity-provider}
         fieldPaths: [spec.destination.transformation.templates.IDP_INSTANCE_HOST.text]
-      - select: {kind: HTTPRoute, name: zitadel}
-        fieldPaths: [spec.hostnames.0]
+      # And the console's route: its name and the headers that pick the
+      # instance by it.
       - select: {kind: HTTPRoute, name: zitadel-internal}
         fieldPaths:
+          - spec.hostnames.0
           - spec.rules.0.filters.0.requestHeaderModifier.set.0.value
-          - spec.rules.1.filters.0.requestHeaderModifier.set.0.value
+          - spec.rules.0.filters.0.requestHeaderModifier.set.1.value
   # The Service's address, as the setup Job has it.
   - source:
       kind: ServiceAccount
@@ -78,13 +75,3 @@ replacements:
       - select: {kind: VaultStaticSecret, name: cauce-identity-provider}
         fieldPaths: [spec.destination.transformation.templates.IDP_INTERNAL_URL.text]
         options: {delimiter: ., index: 1}
-  - source:
-      kind: ConfigMap
-      name: zitadel-instance
-      fieldPath: data.internal_domain
-    targets:
-      - select: {kind: HTTPRoute, name: zitadel-internal}
-        fieldPaths:
-          - spec.hostnames.0
-          - spec.rules.0.filters.0.requestHeaderModifier.set.1.value
-          - spec.rules.1.filters.0.requestHeaderModifier.set.1.value

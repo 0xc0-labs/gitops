@@ -18,12 +18,11 @@ resources:
   - routes.yaml
   - identity-setup.yaml
   - identity-refresh.yaml
-  - login-key.yaml
 patches:
   # Order of a sync: the Secrets, policies and ServiceAccounts (wave 0), the
-  # application's migration hook (1), then the instance's own pieces: the login
-  # key and the database schema (4), the first instance (5), the two
-  # Deployments (6), the routes (7), and the application's identity setup Job
+  # application's migration hook (1), then the instance's own pieces: the
+  # database schema (4), the setup phase (5), the Deployment (6), the route
+  # (7), and the application's identity setup Job
   # (8, `identity-setup.yaml`). Only then the application's Secret of the
   # provider and the Job that has VSO read it again (9, `identity-refresh.yaml`),
   # and its two Deployments (10 and 11, `staging/kustomization.yaml`).
@@ -67,7 +66,7 @@ patches:
             volumes:
               - name: tmp
                 emptyDir: {sizeLimit: 16Mi}
-  # Neither Deployment calls the API server.
+  # The Deployment does not call the API server.
   - target: {kind: Deployment}
     patch: |-
       apiVersion: apps/v1
@@ -80,7 +79,7 @@ patches:
         template:
           spec:
             automountServiceAccountToken: false
-  # The routes resolve their backends only once the Services have endpoints.
+  # The route resolves its backend only once the Service has endpoints.
   - target: {kind: HTTPRoute}
     patch: |-
       apiVersion: gateway.networking.k8s.io/v1

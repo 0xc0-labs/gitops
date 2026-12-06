@@ -1,55 +1,10 @@
-# The public route carries only what signing in needs. Anything else, the
-# console (`/ui/console`) and the management and admin APIs included, has no
-# rule: Traefik answers 404. The hostnames are placeholders: the overlay
-# writes its own (replacements).
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: zitadel
-  annotations:
-    gateway.0xc0.cc/public: "true"
-spec:
-  parentRefs:
-    - name: traefik-gateway
-      namespace: traefik
-      sectionName: websecure-0xc0-cc
-  hostnames:
-    - EXTERNAL_DOMAIN
-  rules:
-    # The sign-in pages (Login V2, which serves its own assets under this
-    # prefix).
-    - matches:
-        - path: {type: PathPrefix, value: /ui/v2/login}
-      filters: &filters
-        - type: ExtensionRef
-          extensionRef:
-            group: traefik.io
-            kind: Middleware
-            name: zitadel-headers
-        - type: ExtensionRef
-          extensionRef:
-            group: traefik.io
-            kind: Middleware
-            name: zitadel-rate-limit
-      backendRefs:
-        - name: zitadel-login
-          port: 3000
-    # OpenID Connect: discovery, authorization, token, keys, user info and
-    # logout; and the branding assets the sign-in pages load.
-    - matches:
-        - path: {type: PathPrefix, value: /.well-known/}
-        - path: {type: PathPrefix, value: /oauth/v2/}
-        - path: {type: PathPrefix, value: /oidc/v1/}
-        - path: {type: PathPrefix, value: /assets/v1/}
-      filters: *filters
-      backendRefs:
-        - name: zitadel
-          port: 8080
----
-# The operator's way to the console, over WARP only: the internal listener, a
-# `*.int.0xc0.cc` name, and no `public` annotation. Zitadel finds its instance
-# by the request's host, so the route names the instance, and the public host
-# tells it which name the person is on, a trusted domain of it (../../README.md, The console).
+# The one way in from outside the namespace: the operator's, to the console,
+# over WARP only: the internal listener, a `*.int.0xc0.cc` name, and no
+# `public` annotation. The instance has no public name (../../README.md,
+# The console). The name is the instance's own domain, its `ExternalDomain`:
+# the headers pick the instance by it and make it the issuer the console
+# sees, as they did when the instance had another domain. The overlay writes
+# the name over the placeholders (replacements).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -60,27 +15,21 @@ spec:
       namespace: traefik
       sectionName: internal
   hostnames:
-    - INTERNAL_DOMAIN
+    - EXTERNAL_DOMAIN
   rules:
-    - matches:
-        - path: {type: PathPrefix, value: /ui/v2/login}
-      filters: &internal-filters
+    - filters:
         - type: RequestHeaderModifier
           requestHeaderModifier:
             set:
               - name: X-Zitadel-Instance-Host
                 value: EXTERNAL_DOMAIN
               - name: X-Zitadel-Public-Host
-                value: INTERNAL_DOMAIN
+                value: EXTERNAL_DOMAIN
         - type: ExtensionRef
           extensionRef:
             group: traefik.io
             kind: Middleware
             name: zitadel-headers
-      backendRefs:
-        - name: zitadel-login
-          port: 3000
-    - filters: *internal-filters
       backendRefs:
         - name: zitadel
           port: 8080
