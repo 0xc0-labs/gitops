@@ -1176,7 +1176,7 @@
             "uid": "prometheus"
           },
           "refId": "P95",
-          "expr": "histogram_quantile(0.95, sum by (le, service_version) (increase(traces_span_metrics_duration_seconds_bucket{service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le, service_version) (increase(traces_span_metrics_duration_seconds_bucket{k8s_namespace_name=\"$app\", service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\"}[$__range])))",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -1187,7 +1187,7 @@
             "uid": "prometheus"
           },
           "refId": "SPANS",
-          "expr": "sum by (service_version) (increase(traces_span_metrics_calls_total{service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\"}[$__range]))",
+          "expr": "sum by (service_version) (increase(traces_span_metrics_calls_total{k8s_namespace_name=\"$app\", service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\"}[$__range]))",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -1198,7 +1198,7 @@
             "uid": "prometheus"
           },
           "refId": "ERRORS",
-          "expr": "sum by (service_version) (increase(traces_span_metrics_calls_total{service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\", status_code=\"STATUS_CODE_ERROR\"}[$__range]))",
+          "expr": "sum by (service_version) (increase(traces_span_metrics_calls_total{k8s_namespace_name=\"$app\", service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\", status_code=\"STATUS_CODE_ERROR\"}[$__range]))",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -1348,7 +1348,7 @@
             "uid": "prometheus"
           },
           "refId": "P95",
-          "expr": "histogram_quantile(0.95, sum by (le, service_version) (increase(traces_span_metrics_duration_seconds_bucket{service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\"}[1h])))",
+          "expr": "histogram_quantile(0.95, sum by (le, service_version) (increase(traces_span_metrics_duration_seconds_bucket{k8s_namespace_name=\"$app\", service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\"}[1h])))",
           "editorMode": "code",
           "range": true,
           "instant": false,
@@ -1360,7 +1360,7 @@
             "uid": "prometheus"
           },
           "refId": "SPANS",
-          "expr": "sum by (service_version) (increase(traces_span_metrics_calls_total{service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\"}[1h]))",
+          "expr": "sum by (service_version) (increase(traces_span_metrics_calls_total{k8s_namespace_name=\"$app\", service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\"}[1h]))",
           "editorMode": "code",
           "range": true,
           "instant": false,
@@ -1435,7 +1435,7 @@
             "uid": "prometheus"
           },
           "refId": "ERRORS",
-          "expr": "sum by (service_version) (increase(traces_span_metrics_calls_total{service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\", status_code=\"STATUS_CODE_ERROR\"}[1h]))",
+          "expr": "sum by (service_version) (increase(traces_span_metrics_calls_total{k8s_namespace_name=\"$app\", service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\", service_version=~\"v?($va|$vb)\", status_code=\"STATUS_CODE_ERROR\"}[1h]))",
           "editorMode": "code",
           "range": true,
           "instant": false,
@@ -1637,7 +1637,7 @@
           "instant": false,
           "format": "heatmap",
           "legendFormat": "{{le}}",
-          "expr": "sum by (le) (increase(traces_span_metrics_duration_seconds_bucket{service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\"}[$__rate_interval]))"
+          "expr": "sum by (le) (increase(traces_span_metrics_duration_seconds_bucket{k8s_namespace_name=\"$app\", service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\"}[$__rate_interval]))"
         }
       ],
       "fieldConfig": {
@@ -1722,7 +1722,7 @@
             "uid": "prometheus"
           },
           "refId": "P95",
-          "expr": "histogram_quantile(0.95, sum by (le, span_name) (increase(traces_span_metrics_duration_seconds_bucket{service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le, span_name) (increase(traces_span_metrics_duration_seconds_bucket{k8s_namespace_name=\"$app\", service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\"}[$__range])))",
           "editorMode": "code",
           "range": false,
           "instant": true
@@ -1733,7 +1733,7 @@
             "uid": "prometheus"
           },
           "refId": "CALLS",
-          "expr": "sum by (span_name) (increase(traces_span_metrics_calls_total{service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\"}[$__range]))",
+          "expr": "sum by (span_name) (increase(traces_span_metrics_calls_total{k8s_namespace_name=\"$app\", service_name=~\"${tsvc:raw}\", span_kind=\"SPAN_KIND_SERVER\"}[$__range]))",
           "editorMode": "code",
           "range": false,
           "instant": true

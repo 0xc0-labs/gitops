@@ -78,12 +78,17 @@ spec:
           unit: s
           explicit:
             buckets: [2ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s, 30s]
-        aggregation_temporality: CUMULATIVE
         metrics_flush_interval: 60s
-        # Names the series after the service alone: the pod and the node of
-        # the span's resource would split each one per replica and release.
+        # A series is keyed by the service and its namespace, so prod and
+        # staging of one service name do not share it. The connector still
+        # copies the resource's other attributes (the gate that stops it is
+        # alpha in 0.160): `resource/spanmetrics` drops the pod and image ones.
+        # `collector.instance.id` (its gate is beta, so it is on) makes one
+        # series per gateway replica: a panel always aggregates with
+        # `sum by (...)`.
         resource_metrics_key_attributes:
           - service.name
+          - k8s.namespace.name
     processors:
       # In MiB, near 80% of the container's limit.
       memory_limiter:
