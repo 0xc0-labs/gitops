@@ -10,6 +10,9 @@ resources:
   - namespace.yaml
   - ../base
   - ../base/web
+  # Holds the login client's key in the API's place (../README.md, Identity
+  # broker).
+  - ../base/broker
   - httproute.yaml
   # The staging's own Zitadel, with a pin of its own (../README.md, Identity).
   - zitadel
@@ -31,6 +34,10 @@ patches:
   # only `IDP_ISSUER`, whose presence (never its value) makes its login draw
   # the application's own sign-in pages.
   #
+  # The API reaches the login client through the broker and holds no login key:
+  # `IDP_BROKER_URL`, with `IDP_LOGIN_USER_ID` in the Secret above. The broker
+  # is wave 10 as well.
+  #
   # Where Zitadel is, the two Deployments come after it and after the setup
   # Job (wave 8) that stores the credentials the API reads, and after the
   # `VaultStaticSecret` that makes the Secret of them and the Job that has VSO
@@ -44,6 +51,11 @@ patches:
         value:
           secretRef:
             name: cauce-identity-provider-vault
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: IDP_BROKER_URL
+          value: http://cauce-identity-broker:8081
       - op: replace
         path: /metadata/annotations/argocd.argoproj.io~1sync-wave
         value: "10"
@@ -63,18 +75,18 @@ images:
   # Nothing runs from it here: the release still carries it, for production
   # (workspace#337).
   - name: ghcr.io/0xc0-labs/cauce
-    newTag: v0.37.0-rc.68
-    digest: sha256:1676308d65a5909374ecd6a9b97b658095f4479fca5c12854c0adab97548a41e
+    newTag: v0.37.0-rc.69
+    digest: sha256:9bcd8073922b96afd06740d4ddcc7751df43e08ee824cb3a73e40e04b3df6536
   - name: ghcr.io/0xc0-labs/cauce-api
-    newTag: v0.37.0-rc.68
-    digest: sha256:c2383e4dad364681b4a46dbed21837f10ec2bd4314339c2073475dfbfe0f2c1d
+    newTag: v0.37.0-rc.69
+    digest: sha256:f5b1b39a393690997e159184de87641dd64dfac897d00c0dd805e31ce5998283
   - name: ghcr.io/0xc0-labs/cauce-web
-    newTag: v0.37.0-rc.68
-    digest: sha256:736ab3392c155621823c59368f90153704b6b70fca24fc0badd06065b3f80fe9
+    newTag: v0.37.0-rc.69
+    digest: sha256:3b8e470d8883d81355b9e0a1c53bbfcf48043c6f47a7ce2dccc40f3b25b613bf
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=v0.37.0-rc.68
+      - APP_VERSION=v0.37.0-rc.69
       - APP_ENVIRONMENT=staging
   # Outside `release`: the promoter's pin check reads that one alone.
   - name: flags
@@ -107,7 +119,14 @@ replacements:
         fieldPaths:
           - spec.template.spec.initContainers.[name=issue].env.[name=IDP_APP_ORIGIN].value
         options: {delimiter: /, index: 2}
-      - select: {kind: VaultStaticSecret, name: cauce-identity-provider}
+      - select:
+          kind: VaultStaticSecret
+          name: cauce-identity-provider
+        fieldPaths: [spec.destination.transformation.templates.IDP_ISSUER.text]
+        options: {delimiter: /, index: 2}
+      - select:
+          kind: VaultStaticSecret
+          name: cauce-identity-broker
         fieldPaths: [spec.destination.transformation.templates.IDP_ISSUER.text]
         options: {delimiter: /, index: 2}
       - select: {kind: Deployment, name: cauce-web}

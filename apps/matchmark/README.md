@@ -948,6 +948,12 @@ sandboxes' namespace are not meshed: their traffic is as before.
   disabled`, since the pool has no Linkerd CNI plugin and a proxy there would
   fail its validator. Any new gVisor pod in this namespace does the same.
 - Jobs and hooks end with their main container: the proxy is a native sidecar.
+- Injection happens when a pod is created, so both kustomizations
+  (`apps/matchmark/prod`, `apps/matchmark-temporal/prod`) patch the
+  annotation onto every Deployment's and StatefulSet's pod template: the sync
+  rolls them once. A Job's template is immutable and is left out. The
+  agentgateway's proxy Deployment is created by its controller, not rendered
+  here: it takes the proxy on its next restart.
 - Check after a sync: `kubectl -n matchmark get pods` shows every pod ready
   with its proxy, and the proxies' `inbound_http_*` metrics
   (the `Linkerd` dashboard) label the hops `tls="true"`.

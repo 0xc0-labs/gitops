@@ -1,0 +1,99 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: cauce-identity-broker
+spec:
+  selector:
+    app.kubernetes.io/name: cauce-identity-broker
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
+---
+# The API's image running `identity-broker`: the image entry of the overlay's
+# `kustomization.yaml` pins both, so the promoter moves them together. Wave 10
+# like the API: its Secret is wave 9's (`../zitadel/vault-secrets.yaml`). The
+# broker holds the login key, so the API's pod does not (../../README.md,
+# Identity broker). It keeps no state: a second pod would be harmless, one is
+# enough.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cauce-identity-broker
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cauce-identity-broker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cauce-identity-broker
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull-vault
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cauce-identity-broker
+          # The pin is the overlay's, never a tag here (../../README.md,
+          # Upgrades).
+          image: ghcr.io/0xc0-labs/cauce-api
+          args: [identity-broker]
+          envFrom:
+            - configMapRef:
+                name: release
+            # `IDP_LOGIN_KEY` and the three addresses; no client id, secret
+            # or project id (`../zitadel/vault-secrets.yaml`).
+            - secretRef:
+                name: cauce-identity-broker-vault
+          env:
+            # The API's own `LISTEN_ADDR` is not read, so the two never clash.
+            - name: BROKER_LISTEN_ADDR
+              value: 0.0.0.0:8081
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
+            - name: OTEL_SERVICE_NAME
+              value: cauce-identity-broker
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.version=$(APP_VERSION),deployment.environment=$(APP_ENVIRONMENT)
+          ports:
+            - name: http
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

@@ -1,7 +1,9 @@
-# The application's pods that call Zitadel's API: its server (`cauce-api`)
-# and its setup Job, whose name is the one the application's repository gives
-# it. No other pod of the application calls the provider: the migration reads
-# no `IDP_` variable, and nothing runs from the single piece here.
+# The application's pods that call Zitadel's API: its server (`cauce-api`,
+# which still needs it for the OIDC half: authorize, code exchange and keys),
+# the identity broker that holds the login key, and the setup Job, whose name
+# is the one the application's repository gives it. No other pod of the
+# application calls the provider: the migration reads no `IDP_` variable, and
+# nothing runs from the single piece here.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -13,6 +15,7 @@ spec:
         operator: In
         values:
           - cauce-api
+          - cauce-identity-broker
           - cauce-identity-setup
   policyTypes:
     - Egress
@@ -45,6 +48,7 @@ spec:
                 operator: In
                 values:
                   - cauce-api
+                  - cauce-identity-broker
                   - cauce-identity-setup
       ports:
         - protocol: TCP
