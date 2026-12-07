@@ -412,11 +412,22 @@ rule.
 | `zitadel` 8080 | `cauce-api`, `cauce-identity-broker`, `identity-setup` and Traefik (the console's route) |
 | every proxy's admin port | the pod network, which the NetworkPolicy `mesh-admin-from-prometheus` narrows to Prometheus's pods |
 
-Zitadel's `/debug/metrics` is on the provider's own port, which Prometheus
-reaches in plain text: that scrape is refused now, so its target is down.
-Authorizing it would take either the whole pod network on that port, which
-lets any pod with the callers' labels skip the identity check, or Prometheus
-meshed (a follow-up).
+Zitadel's port is the one that also answers Prometheus and the kubelet, in
+plain text, so its `Server` has three `HTTPRoute`s (`staging/mesh/authorization.yaml`)
+and each is authorized on its own:
+
+| Route | Admits |
+|---|---|
+| `/debug/metrics` | the pod network (Prometheus is not meshed); the NetworkPolicy on that port holds its non-meshed callers to Prometheus |
+| `/debug/healthz`, `/debug/ready` | the nodes' network (`10.10.4.0/24`) and the pod network (the kubelet's address under Canal, `10.42.N.0`) |
+| everything else (`/`) | the four identities above |
+
+Why routes and not the network for the whole port: that would let any pod
+with the callers' labels skip the identity check. Why the probes are listed:
+once a `Server` has routes, Linkerd no longer adds its default probe routes,
+so without them Zitadel's liveness, readiness and startup probes (these two
+paths) would fail and the pod would never be Ready. A port without routes (the
+other `Server`s) still gets them by default. Prometheus stays unmeshed.
 
 **NetworkPolicies.** A meshed client connects to a meshed server on the
 server's proxy, TCP 4143, so `staging/mesh/network-policy.yaml` opens that
