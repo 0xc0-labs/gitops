@@ -64,6 +64,9 @@ spec:
           port: 8000
         - protocol: TCP
           port: 9000
+        # Traefik's proxy reaches a meshed pod on its inbound port.
+        - protocol: TCP
+          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
