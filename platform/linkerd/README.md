@@ -30,8 +30,8 @@ by hand:
   proxy and the CNI plugin (`v1.7.1` goes with this release).
 - **A bump is an issue, and it is done by hand.** The org runs no Renovate
   configuration, so nothing proposes a new tag: someone opens an issue for it,
-  reads the edge release's notes, tries it on staging (a meshed staging
-  namespace, once one exists) and merges a PR that moves the charts and the
+  reads the edge release's notes, tries it on staging (`cauce-staging`,
+  the first meshed namespace) and merges a PR that moves the charts and the
   three digests together.
 
 ## Certificates
@@ -184,6 +184,42 @@ below. A namespace that denies by default admits:
   namespace carries it. Without it, meshing Traefik drops that namespace's
   traffic: #1020 did, every meshed backend answered 504, and #1022 reverted
   it.
+
+A namespace with default-deny egress whose sync hooks run before wave 0 needs
+these policies, the control plane's egress above all, at a wave no later than
+its first hook. Otherwise the hook's proxy never gets its identity and the
+sync waits forever (Matchmark, 0xc0-labs/gitops#1004). `cauce-staging` has them
+in wave 0, before its first hook, the migration at wave 1.
+
+A namespace may also set `config.linkerd.io/default-inbound-policy: deny` on
+its Namespace, with a `Server` for each port that must answer and an
+`AuthorizationPolicy` by ServiceAccount (Linkerd's own probes keep passing
+while a `Server` has no route). `cauce-staging` is the first
+(`apps/cauce/README.md`, Mesh).
+
+**Mesh a dependency in two steps, and never the one a sync gate calls.**
+`cauce-staging`'s first change meshed its identity provider along with its
+callers, and the sync failed at the Job that calls the provider
+(0xc0-labs/gitops#1017, reverted by #1027); the cause was not kept. What the
+incident teaches, whatever it was:
+
+- The first step puts a server's proxy in front of it with
+  `config.linkerd.io/default-inbound-policy: all-unauthenticated` and no
+  `Server`, so it admits every caller, meshed or not, and the callers still
+  reach it. Only then the `Server` and its policies.
+- `audit` does not preview a policy that sits on routes: a route's
+  authorizations come from the `AuthorizationPolicy`s that target that route
+  alone, so a `Server` with routes denies in audit mode too. It previews only
+  a port with no `Server`, or a `Server`'s own policies.
+- While a server is out of the mesh, a meshed caller that must not change
+  skips the proxy for its port (`config.linkerd.io/skip-outbound-ports`): its
+  bytes are what they were.
+- A would-be refusal reads from the receiving proxy's
+  `inbound_http_authz_deny_total` and `inbound_http_route_not_found_total`
+  (requests), `inbound_tcp_authz_deny_total` (connections); a request let in
+  shows in `request_total{direction="inbound"}` by `client_id` and `tls`
+  (`tls="no_identity"` is a plain caller). Keep them before reverting: the
+  pods and their logs go with a revert.
 
 The control plane's side is `network-policy.yaml` here: it admits the three
 ports from any namespace and the proxies' and controllers' metrics ports from

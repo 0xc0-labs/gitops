@@ -16,7 +16,63 @@ resources:
   - httproute.yaml
   # The staging's own Zitadel, with a pin of its own (../README.md, Identity).
   - zitadel
+  # What the mesh admits (../README.md, Mesh).
+  - mesh
 patches:
+  # The namespace's annotation reaches pods created after it; this one puts
+  # a new template on the Deployments that would not otherwise roll (the
+  # front), so every pod but the provider's has its proxy after the sync.
+  - target: {kind: Deployment, name: "cauce-.*"}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: unused
+      spec:
+        template:
+          metadata:
+            annotations:
+              linkerd.io/inject: enabled
+  # The provider, and the Job that calls it, stay out of the mesh until their
+  # own change (../README.md, Mesh): a caller can reach the provider at every
+  # point of a sync.
+  - target: {kind: Deployment, name: zitadel}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: unused
+      spec:
+        template:
+          metadata:
+            annotations:
+              linkerd.io/inject: disabled
+  # The two callers of the provider send nothing of theirs through their
+  # proxy to its port: it is the only 8080 they dial, so their traffic to it
+  # is byte for byte what it was before the mesh. The change that meshes the
+  # provider removes this line (../README.md, Mesh).
+  - target: {kind: Deployment, name: "cauce-(api|identity-broker)"}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: unused
+      spec:
+        template:
+          metadata:
+            annotations:
+              config.linkerd.io/skip-outbound-ports: "8080"
+  - target: {kind: Job, name: cauce-identity-setup}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: unused
+      spec:
+        template:
+          metadata:
+            annotations:
+              linkerd.io/inject: disabled
   # Keeps the instance out of search results; the application already
   # refuses to be indexed (../README.md, Headers).
   - patch: |-
