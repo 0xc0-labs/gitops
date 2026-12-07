@@ -156,7 +156,9 @@ proxy, and the traffic between the front and the CMS (and, in prod, from the CMS
 to Mautic) is mutual TLS. Traefik is not meshed, so what it sends in arrives as
 before. `base/mesh-network-policy.yaml` admits the proxies' calls to the control
 plane and Prometheus's scrape; the CMS rules also admit TCP 4143, the proxy's
-inbound port. How it works: [`platform/linkerd`](../../platform/linkerd/README.md#meshed-namespaces).
+inbound port, and prod's `cms-egress-mautic` the same towards Mautic. Prod's
+Deployments carry the annotation on the pod template (`prod/kustomization.yaml`),
+so the sync that meshes the namespace rolls them. How it works: [`platform/linkerd`](../../platform/linkerd/README.md#meshed-namespaces).
 
 ## The way out
 

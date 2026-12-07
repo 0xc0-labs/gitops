@@ -13,3 +13,4 @@ metadata:
   # No pruning: deleting it deletes everything in it.
   annotations:
     argocd.argoproj.io/sync-options: Prune=false
+    linkerd.io/inject: enabled
