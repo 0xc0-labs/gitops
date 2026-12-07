@@ -1,0 +1,8 @@
+# The login client's broker, the API's image running `identity-broker`
+# (../../README.md, Identity broker). Only an environment with a provider
+# includes it: its Secret is made in `../zitadel/vault-secrets.yaml`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - network-policy.yaml
+  - deployment.yaml

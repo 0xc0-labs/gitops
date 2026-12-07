@@ -1,0 +1,46 @@
+# The namespace is meshed (linkerd.io/inject on its Namespace): what its
+# default deny must admit for the proxies. The reasons are in
+# ../../../platform/linkerd/README.md, Meshed namespaces.
+#
+# Egress: the proxy's calls to the control plane (identity, destination, policy).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mesh-egress-control-plane
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: linkerd
+          podSelector:
+            matchExpressions:
+              - key: linkerd.io/control-plane-component
+                operator: Exists
+      ports:
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 8086}
+        - {protocol: TCP, port: 8090}
+---
+# Prometheus scrapes every proxy's admin port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mesh-metrics-from-prometheus
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 4191}
