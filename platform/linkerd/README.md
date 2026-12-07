@@ -184,31 +184,6 @@ The control plane's side is `network-policy.yaml` here: it admits the three
 ports from any namespace and the proxies' and controllers' metrics ports from
 Prometheus.
 
-## Traefik
-
-The `traefik` namespace is meshed (`platform/traefik`) for what Traefik sends,
-not for what it receives. Linkerd's
-[ingress guide](https://linkerd.io/2-edge/tasks/using-ingress/) says Traefik
-needs `linkerd.io/inject: ingress` because it connects to a pod's address,
-and that every route then names its Service in an `l5d-dst-override` header,
-which the ingress must also strip from clients, on every route, or it is an
-open relay. Traefik here connects to a pod's address and no route carries
-the header: Linkerd's outbound proxy resolves a meshed pod's address to its
-identity, so the hop to a meshed backend is mutual TLS without `ingress` mode.
-A backend that needs the Service's own routes or policies adds
-`traefik.io/service.nativelb: "true"` to its Service, so Traefik connects to
-the Service's address, which is the guide's other form.
-
-- **The entrypoints skip the proxy** (`config.linkerd.io/skip-inbound-ports:
-  8000,8443,8444`). An inbound proxy connects to the application from the
-  loopback address, so Traefik would see no client: `forwardedHeaders`, the
-  CrowdSec bouncer and the NetworkPolicy's load balancer addresses all rely on
-  the real one. Traefik terminates TLS there, so the proxy would only see
-  opaque bytes. Metrics (9100) and probes pass through the proxy.
-- **The annotation is per Service.** Moving all of them at once
-  (`providers.kubernetesGateway.nativeLBByDefault`) is a decision for when more
-  namespaces are meshed.
-
 ## Observability
 
 `monitoring.yaml` holds two `PodMonitor`s: the control plane's admin

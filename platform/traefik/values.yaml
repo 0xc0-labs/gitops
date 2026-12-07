@@ -12,12 +12,6 @@ resources:
 # With externalTrafficPolicy Local, a node answers only through its own pod.
 deployment:
   kind: DaemonSet
-  podAnnotations:
-    # The three entrypoints skip the proxy: it would connect to Traefik from
-    # 127.0.0.1 and hide the load balancer's address, which `forwardedHeaders`
-    # and the bouncer trust. Traefik terminates TLS there anyway, so the proxy
-    # would see opaque bytes. Only what Traefik sends is meshed.
-    config.linkerd.io/skip-inbound-ports: "8000,8443,8444"
 # The apps pool's taint (workspace#288). The sandbox pool's is not tolerated:
 # the load balancers reach the servers' NodePorts alone, so no pod is needed
 # there.
