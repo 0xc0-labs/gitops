@@ -153,7 +153,7 @@ namespace (`<namespace>` is `cauce` or `cauce-staging`):
 | Path (mount `apps`) | Keys | Read by |
 |---|---|---|
 | `<namespace>/database` | `password` | `cauce-database` (`base/vault-secrets.yaml`), into `PGPASSWORD` of the Deployment and the migration. Generated, hex. The role and database `<namespace>` on the shared PostgreSQL: `platform/postgres` sets it; the Deployment (`cauce`, or `cauce-api` with two pieces) restarts when it changes |
-| `<namespace>/demo-users` | `levantina`, `aceites`, `norvik`, `aurelia`, `meridian`, `pallas`, `admin` | `cauce-demo-users` (`base/vault-secrets.yaml`), into `cauce-demo-users-vault`, which the seed container of the migration Job takes. One password per login, each generated, hex; nothing restarts when one changes |
+| `<namespace>/demo-users` | `admin` | `cauce-demo-users` (`base/vault-secrets.yaml`), into `cauce-demo-users-vault`, whose `admin` key the seed container of the migration Job takes as `SEED_PASSWORD_ADMIN`. The administrator's password, generated, hex; nothing restarts when it changes. The path may still hold six more keys (`levantina`, `aceites`, `norvik`, `aurelia`, `meridian`, `pallas`): nothing reads them, since the application's seed ignores them from v0.20.0 and its other users have no password. The operator removes them from Vault when he chooses to; the manifests work before and after |
 | `shared/ghcr-pull` | `username`, `password` | `ghcr-pull`, the image pull (`ghcr-pull-vault`); every private image's namespace reads it |
 
 The three are in wave 0, with the `vault-secrets` ServiceAccount and VaultAuth
@@ -296,25 +296,25 @@ older image reads them as required.
 
 ## Seed users
 
-The application's seed users exist in production with the passwords Vault
-holds. The Job `cauce-migrate` runs two steps of the API's image, which has no
-shell, so they are two containers: `migrate` as an init container, then
-`seed` as the container. `seed` is idempotent: it creates the seed's rows
-when missing and sets each user's password from the variable
-`SEED_PASSWORD_<login>`, which it gets from `cauce-demo-users-vault` as an
-`envFrom` with that prefix (the keys are the logins; the application matches
-them without regard to case). It runs after the migrations, because it writes
-to tables they make, and before the Deployment's new pods (wave 2), so a
-version never serves without its users. A login with no variable is left
-unable to log in, and the application logs it by login.
+The administrator exists in production with the password Vault holds. The
+Job `cauce-migrate` runs two steps of the API's image, which has no shell, so
+they are two containers: `migrate` as an init container, then `seed` as the
+container. `seed` is idempotent: it creates the seed's rows when missing and
+sets the administrator's password alone, from `SEED_PASSWORD_ADMIN`, which it
+gets from the `admin` key of `cauce-demo-users-vault`. The seed's other users
+have no password by design: they are entered from the administrator's session
+and nobody signs in as them, and the application logs each one it leaves so.
+It runs after the migrations, because it writes to tables they make, and
+before the Deployment's new pods (wave 2), so a version never serves without
+its administrator.
 
-Rotating a user's password is a write to Vault (`vault`'s README, Writing or
-rotating a secret: path `cauce/demo-users` in mount `apps`, the login as the
-key) and a sync, since only the Job reads it. To hand one to a person, the
+Rotating the administrator's password is a write to Vault (`vault`'s README,
+Writing or rotating a secret: path `cauce/demo-users` in mount `apps`, key
+`admin`) and a sync, since only the Job reads it. To hand it to a person, the
 operator reads that one key, without printing the rest:
 
 ```sh
-vault kv get -mount=apps -field=<login> cauce/demo-users
+vault kv get -mount=apps -field=admin cauce/demo-users
 ```
 
 ## Client address
