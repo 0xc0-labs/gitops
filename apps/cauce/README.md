@@ -104,7 +104,7 @@ true.
 
 | Wave | What |
 |---|---|
-| 0 | the namespace, the Secrets, the policies, the mesh's NetworkPolicies and authorizations (Mesh) |
+| 0 | the namespace, the Secrets, the policies |
 | 1 | the migration hook (from `cauce-api`) |
 | 2 | the Deployment `cauce-api` (production) |
 | 3 | the Deployment `cauce-web` (production) |
@@ -380,80 +380,6 @@ name `cauce-api`, `cauce-identity-broker` and the identity setup Job alone. The 
 kubectl -n cauce get pod -l app.kubernetes.io/name=cauce   # Ready (prod)
 curl -i https://cauce.0xc0.cc/healthz                      # 200
 ```
-
-## Mesh
-
-`cauce-staging` is meshed (workspace#349; production is not): the Namespace
-carries `linkerd.io/inject: enabled`, and every pod has Linkerd's proxy, so
-each hop inside the namespace is mutual TLS: Traefik to the front, the API
-and the console; the API to the broker and to Zitadel; the broker and the
-identity setup Job to Zitadel. What Linkerd's proxies and the control plane
-need from a namespace is in `platform/linkerd/README.md` (Meshed namespaces);
-`staging/mesh` holds this namespace's side of it. Production's single piece
-and its Namespace do not change.
-
-**Identity is the ServiceAccount.** The API and the broker used to share
-`default`; each has its own now (`cauce-api`, `cauce-identity-broker`), and
-the Jobs keep theirs (`identity-setup`). Traefik's is `traefik`, in its
-namespace.
-
-**What the policies admit.** The Namespace's default is `deny`
-(`config.linkerd.io/default-inbound-policy`): a port that no `Server` lists
-admits nobody. Each listed port admits the identities below and nothing else,
-plain connections included (`staging/mesh/authorization.yaml`). The kubelet's
-probes pass: with no route on a `Server`, Linkerd authorizes them by itself,
-so the Jobs, which listen on nothing, and the Deployments' probes need no
-rule.
-
-| Port | Admits |
-|---|---|
-| `cauce-api` 8080, `cauce-web` 8080 | Traefik (`traefik/traefik`) |
-| `cauce-identity-broker` 8081 | `cauce-api`'s ServiceAccount |
-| `zitadel` 8080 | `cauce-api`, `cauce-identity-broker`, `identity-setup` and Traefik (the console's route) |
-| every proxy's admin port | the pod network, which the NetworkPolicy `mesh-admin-from-prometheus` narrows to Prometheus's pods |
-
-Zitadel's port is the one that also answers Prometheus and the kubelet, in
-plain text, so its `Server` has three `HTTPRoute`s (`staging/mesh/authorization.yaml`)
-and each is authorized on its own:
-
-| Route | Admits |
-|---|---|
-| `/debug/metrics` | the pod network (Prometheus is not meshed); the NetworkPolicy on that port holds its non-meshed callers to Prometheus |
-| `/debug/healthz`, `/debug/ready` | the nodes' network (`10.10.4.0/24`) and the pod network (the kubelet's address under Canal, `10.42.N.0`) |
-| everything else (`/`) | the four identities above |
-
-Why routes and not the network for the whole port: that would let any pod
-with the callers' labels skip the identity check. Why the probes are listed:
-once a `Server` has routes, Linkerd no longer adds its default probe routes,
-so without them Zitadel's liveness, readiness and startup probes (these two
-paths) would fail and the pod would never be Ready. A port without routes (the
-other `Server`s) still gets them by default. Prometheus stays unmeshed.
-
-**NetworkPolicies.** A meshed client connects to a meshed server on the
-server's proxy, TCP 4143, so `staging/mesh/network-policy.yaml` opens that
-port beside each port the pieces' policies already open, on both sides of each
-hop, and every pod's egress to the control plane (identity 8080, destination
-8086, policy 8090) and Prometheus's ingress to the proxies' admin port (4191).
-The application ports stay open as before: what refuses a plain connection to
-them is Linkerd's policy, not the NetworkPolicy.
-
-**Traefik.** It is meshed for its outbound hops (`platform/traefik`, and
-`platform/linkerd/README.md`, Traefik). The three Services it routes to carry
-`traefik.io/service.nativelb: "true"` (`base/api`, `base/web` and the Zitadel
-values), so it connects to each Service's address and its proxy chooses the
-endpoint, with mutual TLS to the pod's proxy. Traefik's default would connect
-to a pod's address, which Linkerd's documentation says needs ingress mode.
-The sync takes both Applications: until `traefik` has rolled its pods,
-Traefik's plain connections to the meshed pieces are refused by their proxies
-(403), and staging alone is behind them.
-
-**Seen after the sync** (the orchestrator's): a sign-in on
-`cauce-staging.0xc0.cc` works; the proxies' metrics show the hops as mutual TLS,
-`sum by (deployment, client_id) (rate(request_total{namespace="cauce-staging",
-direction="inbound", tls="true"}[5m]))` in Grafana's Explore, one `client_id`
-per row of the table above; and a pod of this namespace under another
-ServiceAccount (not `cauce-api`) that calls `cauce-identity-broker:8081` is
-refused, with a 403 for plain HTTP.
 
 ## Identity
 
