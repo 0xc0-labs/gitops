@@ -11,6 +11,23 @@ resources:
   - ../base
   - pdb.yaml
   - httproute.yaml
+  # What the mesh admits (../README.md, Mesh).
+  - mesh
+patches:
+  # The namespace's annotation reaches pods created after it; this puts a new
+  # template on the Deployment, so the sync rolls it once and the pod has its
+  # proxy.
+  - target: {kind: Deployment, name: cauce}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: unused
+      spec:
+        template:
+          metadata:
+            annotations:
+              linkerd.io/inject: enabled
 # The pin (../README.md, Upgrades).
 images:
   - name: ghcr.io/0xc0-labs/cauce
