@@ -948,6 +948,7 @@ exactly as before.
 | `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET` | `client_id`, `client_secret` | yes |
 | `IDP_PROJECT_ID` | `project_id`: the project whose roles claim is read | yes |
 | `IDP_LOGIN_USER_ID` | the `userId` of `login_key`'s file: the id of the service user `cauce-login`, no secret | yes |
+| `IDP_PANEL_KEY` | `panel_key`: the text of `cauce-panel`'s key file, for the administration's people screens | yes |
 | `IDP_BROKER_URL` | `http://cauce-identity-broker:8081`: the broker's Service, in the Deployment's own `env` (`staging/kustomization.yaml`) | yes |
 
 The setup Job's own `IDP_ISSUER` is not this one: it is the instance's own
@@ -966,9 +967,12 @@ replacement, so the host is typed nowhere twice. `/config.json` answers
 `"signIn":{"provider":true}`. Without it the login is the old form, the
 break-glass account's. Production has no instance and is not given it.
 
-`panel_key` is a later step's: no Deployment reads it. `cauce-web` is given
-nothing of this Secret, so it never holds the client's secret nor the login
-key; so `rolloutRestartTargets` names `cauce-api` alone.
+`panel_key` reaches `cauce-api` as `IDP_PANEL_KEY`: the administration's
+people screens call the provider with `cauce-panel`'s credential (cauce's
+`docs/design/identity.md` 7.2 and 8.3; the marginal risk is stated in 4.6).
+The broker's Secret does not carry it. `cauce-web` is given nothing of this
+Secret, so it never holds the client's secret nor the login key; so
+`rolloutRestartTargets` names `cauce-api` alone.
 
 **Required, never optional** (operator decision, 2026-12-05: "Zitadel es una
 dependencia necesaria; si no funciona, Cauce tampoco"). `cauce-api`
