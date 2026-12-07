@@ -49,7 +49,8 @@ spec:
       ports:
         - {protocol: TCP, port: 4191}
 ---
-# Traefik to the pieces it routes to: the front, the API and the console.
+# Traefik to the pieces it routes to: the front and the API. The console's
+# is `mesh-zitadel-from-traefik`.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -106,5 +107,29 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: cauce-api
+      ports:
+        - {protocol: TCP, port: 4143}
+---
+# Traefik to the console, on the provider's proxy. Its callers' side is in
+# `../zitadel/network-policy.yaml`, beside the 8080 it already opens.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mesh-zitadel-from-traefik
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: zitadel
+      app.kubernetes.io/component: start
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
       ports:
         - {protocol: TCP, port: 4143}
