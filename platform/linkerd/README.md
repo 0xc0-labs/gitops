@@ -119,11 +119,17 @@ three replicas each):
 | `linkerd-proxy-injector` | 200m, 70Mi | 600m, 210Mi |
 | **Total** | | **2.1 CPU, 660Mi** |
 
-The policy controller sets no request. Every injected proxy also requests
-100m and 20Mi, limited to 250Mi (the chart's HA default, `proxy.resources`); a
-workload changes it with the `config.linkerd.io/proxy-cpu-request` and
-`proxy-memory-request`/`-limit` annotations. The measured use is on the
-dashboard.
+The policy controller sets no request. Every injected proxy requests 10m CPU
+and 20Mi, with a 250Mi memory limit and no CPU limit (`proxy.resources`). The
+chart's HA default is 100m CPU, which about 35 meshed pods, most of them on the
+two `apps` nodes (4 CPU each, 53-55% requested on 2026-12-06), would turn into
+~3.5 CPU reserved for proxies that use 1-2m (measured on the control plane's own
+proxies, 2026-12-07). The measured use is on the dashboard.
+
+A namespace or a workload that needs more sets the chart's annotations on its
+pod template (or on the Namespace, for every pod in it):
+`config.linkerd.io/proxy-cpu-request`, `proxy-cpu-limit`,
+`proxy-memory-request` and `proxy-memory-limit`.
 
 ## Rolling back the CNI plugin
 

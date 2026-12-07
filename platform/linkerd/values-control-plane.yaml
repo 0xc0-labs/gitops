@@ -6,11 +6,13 @@ proxy:
     version: edge-26.12.1@sha256:d4e216159cbf826d0f475ced182a93c21ce667214c311d251a988bfa0a40608f
   # 2.20's default, stated: a Job's pod ends when its main container does.
   nativeSidecar: true
-  # The chart's HA defaults for every injected proxy; a workload overrides
-  # them with the config.linkerd.io/proxy-* annotations.
+  # Every injected proxy, about 35 pods mostly on the two `apps` nodes: the HA
+  # default of 100m CPU would reserve ~3.5 CPU there, and a proxy uses 1-2m
+  # (measured 2026-12-07). No CPU limit, so a busy proxy is not throttled. A
+  # workload overrides these with the config.linkerd.io/proxy-* annotations.
   resources:
     cpu:
-      request: 100m
+      request: 10m
     memory:
       request: 20Mi
       limit: 250Mi
