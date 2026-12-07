@@ -30,6 +30,10 @@ spec:
       app.kubernetes.io/name: cauce
   template:
     metadata:
+      # Injection happens when a pod is created: this rolls the pods once, on
+      # the sync that meshes the namespace.
+      annotations:
+        linkerd.io/inject: enabled
       labels:
         app.kubernetes.io/name: cauce
     spec:

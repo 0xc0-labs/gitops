@@ -34,6 +34,15 @@ it the previous digest.
 
 The package on GHCR is public, so the cluster pulls with no secret.
 
+## Mesh
+
+The namespace is meshed: `linkerd.io/inject: enabled` on its Namespace
+manifest and on the pod template, which rolls the pods once on the sync that
+meshes it (`platform/linkerd/README.md`, Meshed namespaces). Traefik is not
+meshed, so the hop from it stays plain HTTP on 3000; the proxy's admin port
+4191 is open to Prometheus, and each pod to the control plane
+(`network-policy.yaml`).
+
 ## Headers
 
 Traefik sets the baseline on every entrypoint

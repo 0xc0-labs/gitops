@@ -445,6 +445,15 @@ kubectl -n auction-watch logs deploy/auction-watch --tail=5
 It makes one request an ask, with the client name `auction-watch/1.0` and a 10
 second timeout.
 
+## Mesh
+
+The namespace is meshed: `linkerd.io/inject: enabled` on its Namespace
+manifest and on the pod template, which rolls the pod once (it is `Recreate`,
+so the watcher pauses for the restart) on the sync that meshes it
+(`platform/linkerd/README.md`, Meshed namespaces). Grafana is not meshed, so
+the views stay plain HTTP on 8080; the proxy's admin port 4191 is open to
+Prometheus, and the pod to the control plane (`network-policy.yaml`).
+
 ## Backup
 
 The volume is PBS's nightly backup of the RKE2 VMs. The record is worth the
