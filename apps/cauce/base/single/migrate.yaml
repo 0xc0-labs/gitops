@@ -92,11 +92,16 @@ spec:
                 name: release
             - configMapRef:
                 name: flags
-            # One variable per login, SEED_PASSWORD_<login>.
-            - secretRef:
-                name: cauce-demo-users-vault
-              prefix: SEED_PASSWORD_
           env:
+            # The administrator's password is the only one the seed sets.
+            # optional: an instance without the key seeds no password, as
+            # envFrom did.
+            - name: SEED_PASSWORD_ADMIN
+              valueFrom:
+                secretKeyRef:
+                  name: cauce-demo-users-vault
+                  key: admin
+                  optional: true
             - name: PGHOST
               value: postgres.postgres.svc.cluster.local
             - name: PGDATABASE
