@@ -22,6 +22,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+        - protocol: TCP
+          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -42,6 +44,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+        - protocol: TCP
+          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -94,6 +98,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+        - protocol: TCP
+          port: 4143
     - to:
         - podSelector:
             matchLabels:
@@ -101,6 +107,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+        - protocol: TCP
+          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -121,6 +129,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+        - protocol: TCP
+          port: 4143
 ---
 # The proxy's listener, for the proof alone: the pods of the agents that call it
 # open it with a policy of their own.
@@ -143,3 +153,5 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+        - protocol: TCP
+          port: 4143

@@ -142,6 +142,17 @@ first upgrade (Install, above): a site whose install left it short replays
 its whole history and fails. A major version
 goes first to its release notes: Mautic only upgrades one major at a time.
 
+## Mesh
+
+`mautic-artistlabco-com` is meshed (`linkerd.io/inject: enabled` on its
+Namespace and, in the site's `kustomization.yaml`, on the pod template, which
+rolls the pod once on the sync that meshes it). The CMS's calls to the API are
+mutual TLS between the two proxies, so the site's `api-from-cms` admits TCP
+4143 as well as 8080, and `mesh-metrics-from-prometheus` opens the proxy's
+4191. Traefik is not meshed: its hop stays plain on 8080. Egress is open, so
+the control plane needs no rule. A site added later is meshed the same way, in
+its own directory ([`platform/linkerd`](../../platform/linkerd/README.md#meshed-namespaces)).
+
 ## Rotating the database password
 
 The installer writes the password into `config/local.php`, on the volume. So

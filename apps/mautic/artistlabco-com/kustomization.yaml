@@ -16,6 +16,18 @@ configMapGenerator:
       - SITE_URL=https://mautic.artistlabco.com
       - CMS_API_EMAIL=cms@artistlabco.com
 patches:
+  # Injection happens when a pod is created: this rolls the pod once, on the
+  # sync that meshes the namespace.
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: mautic
+      spec:
+        template:
+          metadata:
+            annotations:
+              linkerd.io/inject: enabled
   - target: {kind: HTTPRoute, name: mautic}
     patch: |-
       - op: replace

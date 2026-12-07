@@ -13,9 +13,9 @@ kind: Job
 metadata:
   # The middle segment is replaced with APP_VERSION (kustomization.yaml): the
   # release moves the runner's pin, a Job is immutable, so each release is a new
-  # Job and Argo CD prunes the previous one. `-r3` is the corrected copy: the
+  # Job and Argo CD prunes the previous one. `-r4` is the corrected copy: the
   # Job a changed spec needs is a new name (#511, #533).
-  name: runner-proof-version-r3
+  name: runner-proof-version-r4
   namespace: matchmark
   annotations:
     argocd.argoproj.io/sync-wave: "2"
@@ -26,6 +26,10 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: matchmark-runner-proof
+      annotations:
+        # The sandbox pool has no Linkerd CNI plugin, so a proxy there fails
+        # its network validator: no pod that runs on `sandbox` is meshed.
+        linkerd.io/inject: disabled
     spec:
       restartPolicy: Never
       # The class places the pod on `sandbox`; both admission policies skip it

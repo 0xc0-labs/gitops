@@ -30,6 +30,31 @@ images:
     newTag: 2.56.4
     digest: sha256:6cd528352cbb5cc298c8f308010f6e34dcd6fe3512c7ccab1d165133c9fc3de9
 patches:
+  # Injection happens when a pod is created: this rolls every Deployment and
+  # StatefulSet once, on the sync that meshes the namespace. A Job's template
+  # is immutable, so Jobs are left out (README.md, Mesh).
+  - target: {kind: Deployment}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: any
+      spec:
+        template:
+          metadata:
+            annotations:
+              linkerd.io/inject: enabled
+  - target: {kind: StatefulSet}
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: any
+      spec:
+        template:
+          metadata:
+            annotations:
+              linkerd.io/inject: enabled
   # The chart has no value for it, and nothing here calls the API server.
   - target:
       kind: Deployment
