@@ -1139,10 +1139,27 @@ Traefik (The console) and Prometheus's scrape of `/debug/metrics`
 
 ### Resources
 
-An estimate, not a measure. Zitadel 100m and 256Mi requested, 512Mi limit;
-its init and setup Jobs 50m and 128Mi, 512Mi limit (the setup Job runs the
-projections). No CPU limit. They are set from what the instance uses once it runs, in a
-follow-up: nothing could be measured before the first sync.
+Set from a measure of staging at rest: Prometheus, 2026-12-04 to 2026-12-07
+(about three days, `cauce-staging`, `container=~"zitadel.*"`), no restart and
+no OOM in the window. Nobody signs in through it yet, so the headroom is
+what stands in for sign-ins.
+
+| Container | Measured | Requested | Limit |
+|---|---|---|---|
+| `zitadel` memory | median 157Mi, p99 177Mi, max 187Mi | 192Mi | 384Mi |
+| `zitadel` CPU | median 16m, p99 32m, max 37m (5m rate) | 30m | none |
+| `zitadel-init`, `zitadel-setup` memory (the setup Job runs the projections) | 27 to 29Mi at peak | 32Mi | 128Mi |
+| `zitadel-init`, `zitadel-setup` CPU | 0.07 to 0.27 CPU seconds per run, over 12 runs | 10m | none |
+
+- The memory limit is twice the max for Zitadel and four times for the Jobs,
+  whose peak a scrape can undercount. Each concurrent sign-in hashes a
+  password with 19Mi of argon2id memory (`values.yaml`), so Zitadel's 197Mi
+  above the max holds about ten at once.
+- The requests sit near the median to p99, not at the max: a request is what
+  the scheduler reserves, and staging is idle.
+- No CPU limit, as before. There is no Login UI in staging, so none to size.
+- Measure again once sign-ins run (cauce#339); until then these are figures
+  for an idle instance.
 
 [design-platform]: https://github.com/0xc0-labs/workspace/blob/main/docs/design/platform.md
 [github-apps]: https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos
