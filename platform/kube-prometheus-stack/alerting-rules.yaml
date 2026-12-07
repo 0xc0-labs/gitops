@@ -210,16 +210,19 @@ grafana:
                     conditions: [{evaluator: {type: lt, params: [1]}}]
                     datasource: {type: __expr__, uid: __expr__}
 
-            # cert-manager's metric, as the cert-manager mixin's CertManagerCertExpirySoon.
-            - uid: certificate-expiring
-              title: Certificate expires in less than 14 days
+            # cert-manager's metric. Not a fixed time left (the mixin's 14 days):
+            # Linkerd's certificates last 24h or 48h and renew 8h or 25h before the
+            # end, so they would always fire. A certificate that renews when
+            # cert-manager means to is never over its renewal time.
+            - uid: certificate-not-renewed
+              title: Certificate not renewed at its renewal time
               condition: C
               for: 5m
               noDataState: OK
               execErrState: Error
               labels: {severity: warning}
               annotations:
-                summary: A cert-manager Certificate expires in less than 14 days.
+                summary: A cert-manager Certificate is more than an hour past its renewal time and has not renewed.
                 runbook_url: https://github.com/0xc0-labs/gitops/blob/main/platform/kube-prometheus-stack/README.md#alert-rules
               data:
                 - refId: A
@@ -228,7 +231,7 @@ grafana:
                   model:
                     refId: A
                     instant: true
-                    expr: certmanager_certificate_expiration_timestamp_seconds - time()
+                    expr: time() - certmanager_certificate_renewal_timestamp_seconds
                 - {refId: B, datasourceUid: __expr__, model: *reduce}
                 - refId: C
                   datasourceUid: __expr__
@@ -236,7 +239,68 @@ grafana:
                     refId: C
                     type: threshold
                     expression: B
-                    conditions: [{evaluator: {type: lt, params: [1209600]}}]
+                    conditions: [{evaluator: {type: gt, params: [3600]}}]
+                    datasource: {type: __expr__, uid: __expr__}
+
+            # Catches a certificate that fails before its renewal time. Linkerd's
+            # 24h/48h certificates rule out a fixed time-left threshold.
+            - uid: certificate-not-ready
+              title: Certificate not Ready for 15 minutes
+              condition: C
+              for: 15m
+              noDataState: OK
+              execErrState: Error
+              labels: {severity: warning}
+              annotations:
+                summary: A cert-manager Certificate is not Ready.
+                runbook_url: https://github.com/0xc0-labs/gitops/blob/main/platform/kube-prometheus-stack/README.md#alert-rules
+              data:
+                - refId: A
+                  relativeTimeRange: *range
+                  datasourceUid: prometheus
+                  model:
+                    refId: A
+                    instant: true
+                    expr: certmanager_certificate_ready_status{condition="False"}
+                - {refId: B, datasourceUid: __expr__, model: *reduce}
+                - refId: C
+                  datasourceUid: __expr__
+                  model:
+                    refId: C
+                    type: threshold
+                    expression: B
+                    conditions: [{evaluator: {type: gt, params: [0]}}]
+                    datasource: {type: __expr__, uid: __expr__}
+
+            # With cert-manager down the two rules above find no data and stay quiet
+            # (noDataState: OK), exactly when nothing renews. absent() on a metric it
+            # always exports, rather than `up` of a scrape job whose name may change.
+            - uid: certificate-metrics-absent
+              title: cert-manager metrics absent for 15 minutes
+              condition: C
+              for: 15m
+              noDataState: OK
+              execErrState: Error
+              labels: {severity: warning}
+              annotations:
+                summary: cert-manager exports no certificate metrics, so no certificate is being watched or renewed.
+                runbook_url: https://github.com/0xc0-labs/gitops/blob/main/platform/kube-prometheus-stack/README.md#alert-rules
+              data:
+                - refId: A
+                  relativeTimeRange: *range
+                  datasourceUid: prometheus
+                  model:
+                    refId: A
+                    instant: true
+                    expr: absent(certmanager_certificate_expiration_timestamp_seconds)
+                - {refId: B, datasourceUid: __expr__, model: *reduce}
+                - refId: C
+                  datasourceUid: __expr__
+                  model:
+                    refId: C
+                    type: threshold
+                    expression: B
+                    conditions: [{evaluator: {type: gt, params: [0]}}]
                     datasource: {type: __expr__, uid: __expr__}
 
             # Longhorn's robustness: 1 healthy, 2 degraded, 3 faulted.

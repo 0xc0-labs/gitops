@@ -34,7 +34,7 @@ Each Grafana rule is a query (`A`), the last value of each series (`B`) and a
 threshold (`C`), with a `summary` and a `runbook_url`. A comment above it says
 which default rule or which component's metric its expression comes from. They
 cover a volume above 80% of its bytes or inodes, a node `NotReady`, a pod
-restarting or OOMKilled, a Vault pod sealed, a certificate expiring in 14 days,
+restarting or OOMKilled, a Vault pod sealed, a certificate an hour past its renewal time or not Ready, or cert-manager's metrics gone,
 a degraded Longhorn volume, etcd without a leader or a member down, a node's
 root filesystem above 85%, a Deployment or StatefulSet short of replicas, a
 target down, the collectors failing to export, and, as the example of a log
