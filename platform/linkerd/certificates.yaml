@@ -178,6 +178,10 @@ spec:
   isCA: false
   privateKey:
     algorithm: ECDSA
+    # The policy controller reads its webhook key as PKCS#8; cert-manager's
+    # default is SEC1 for ECDSA. Linkerd's webhook guide sets it on this
+    # certificate alone.
+    encoding: PKCS8
   usages:
     - server auth
   issuerRef:

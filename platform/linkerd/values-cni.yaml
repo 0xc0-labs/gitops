@@ -16,3 +16,8 @@ nodeAffinity:
           - key: 0xc0.cc/pool
             operator: NotIn
             values: [sandbox]
+# Deletes a pod whose linkerd-network-validator failed because it started before
+# the plugin was in the conflist, so it is recreated with its redirect: a
+# restart of the validator never gets it (README.md, Rollback).
+repairController:
+  enabled: true
