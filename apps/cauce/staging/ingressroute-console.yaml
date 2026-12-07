@@ -1,0 +1,29 @@
+# The identity provider's mail links to `/ui/console?login_hint=<login name>`.
+# Traefik's access log keeps the whole path with its query in `RequestPath`
+# and has no setting that drops only the query, so this path's router, and
+# only this one, writes no access log line (0xc0-labs/gitops#972).
+#
+# An HTTPRoute cannot carry a router's `observability`, hence an
+# IngressRoute. It does what the HTTPRoute's last rule does for the front:
+# same Service, same Middleware; the priority wins over the HTTPRoute's
+# routers for the same host and path. TLS is the Gateway listener's
+# wildcard, picked by SNI.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cauce-console-no-access-log
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`cauce-staging.0xc0.cc`) && PathPrefix(`/ui/console`)
+      priority: 10000
+      observability:
+        accessLogs: false
+      middlewares:
+        - name: security-headers
+      services:
+        - name: cauce-web
+          port: 80
+  tls: {}
