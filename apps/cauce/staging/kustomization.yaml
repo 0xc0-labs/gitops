@@ -124,6 +124,9 @@ configMapGenerator:
   - name: flags
     literals:
       - CAUCE_DEMO=true
+      # Off here so the orchestrator's two users sign in by password alone
+      # (../README.md, Orchestrator's users).
+      - CAUCE_FORCE_MFA=false
 # Each Vault path starts with the namespace (../base/vault-secrets.yaml).
 replacements:
   - source:

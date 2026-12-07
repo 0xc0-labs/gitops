@@ -43,6 +43,12 @@ the Deployment it runs, which a plain resource directory cannot reach.
 which the promoter's pin check reads), is `false` in prod, which starts with
 the administrator alone, and `true` in staging, which holds the demo.
 
+`CAUCE_FORCE_MFA`, in the same `flags`, is `true` in prod, written out, and
+`false` in staging (operator decision, 2026-12-07): forced MFA is off there so
+the orchestrator's users sign in by password alone (Orchestrator's users). The
+API and the identity setup Job's first step read it from `flags`; the operator's
+own account still asks for its code.
+
 Each piece is a Deployment and a Service (80 to the port `http`, 8080); the
 Job `cauce-migrate` runs from the API's image (from `cauce`'s, in the single
 piece); prod has a PodDisruptionBudget; each overlay has an HTTPRoute and the
@@ -638,6 +644,22 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 | `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one |
 | `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's; read by the setup Job's first step alone |
 | `credentials` | `client_id`, `client_secret`, `login_key`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` all but `login_key` and `panel_key` (of the key it gives the id of its user), and by `cauce-identity-broker`, which gives the broker `login_key` alone; `cauce-web` gets none of them; `panel_key` reaches no Deployment yet (Sign-in, Identity broker) |
+
+**Orchestrator's users** (staging only, workspace#360). The setup Job keeps two
+users for the workspace's orchestrator, which drives the staging as a person
+would: `orchestrator` in the staff organization, and `orchestrator-member` in
+the organization «Pruebas del orquestador», with the verified emails
+`orchestrator-admin@cauce.invalid` and `orchestrator-member@cauce.invalid`.
+They sign in by password alone, which is why `CAUCE_FORCE_MFA` is `false`
+here (The flags). The operator writes their passwords in mount `apps`, path
+`cauce-staging/orchestrator` (outside `identity/`, which is the provider's):
+
+| Path | Key | Read by |
+|---|---|---|
+| `orchestrator` | `admin_password`, `member_password` | `cauce-orchestrator` (`staging/zitadel/vault-secrets.yaml`), into `IDP_ORCHESTRATOR_ADMIN_PASSWORD` and `IDP_ORCHESTRATOR_MEMBER_PASSWORD` of the setup Job's first step alone, on every deploy; refreshed every hour, a change reaches the instance at the next deploy. No Deployment gets them: the API refuses them, and so would the broker |
+
+The role `apps` reads `apps/data/<namespace>/*`, so it covers the path with no
+change in `vault`.
 
 Mail goes out through Resend from `cauce-staging@0xc0.cc` ("Cauce (staging)").
 The person's authenticator app shows «Cauce (staging)» beside the account:
