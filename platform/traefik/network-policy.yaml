@@ -57,28 +57,3 @@ spec:
       ports:
         - protocol: TCP
           port: 9100
----
-# The proxy's admin port, which the `linkerd-proxy` PodMonitor scrapes
-# (platform/linkerd/monitoring.yaml).
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: proxy-admin-from-prometheus
-  namespace: traefik
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: traefik
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: prometheus
-      ports:
-        - protocol: TCP
-          port: 4191
