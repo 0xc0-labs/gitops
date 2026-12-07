@@ -1148,11 +1148,14 @@ what stands in for sign-ins.
 |---|---|---|---|
 | `zitadel` memory | median 157Mi, p99 177Mi, max 187Mi | 192Mi | 384Mi |
 | `zitadel` CPU | median 16m, p99 32m, max 37m (5m rate) | 30m | none |
-| `zitadel-init`, `zitadel-setup` memory (the setup Job runs the projections) | 27 to 29Mi at peak | 32Mi | 128Mi |
+| `zitadel-init`, `zitadel-setup` memory (the setup Job runs the projections) | 27 to 29Mi at peak | 32Mi | 512Mi (unchanged) |
 | `zitadel-init`, `zitadel-setup` CPU | 0.07 to 0.27 CPU seconds per run, over 12 runs | 10m | none |
 
-- The memory limit is twice the max for Zitadel and four times for the Jobs,
-  whose peak a scrape can undercount. Each concurrent sign-in hashes a
+- The memory limit is twice the max for Zitadel. The Jobs keep 512Mi: the
+  27 to 29Mi comes from re-runs with nothing to migrate, and an upgrade makes
+  the setup Job migrate and run the projections over the whole event store,
+  which was not measured. A hook killed by OOM fails the hook and blocks every
+  sync of the namespace, and a limit reserves nothing on the node. Each concurrent sign-in hashes a
   password with 19Mi of argon2id memory (`values.yaml`), so Zitadel's 197Mi
   above the max holds about ten at once.
 - The requests sit near the median to p99, not at the max: a request is what
