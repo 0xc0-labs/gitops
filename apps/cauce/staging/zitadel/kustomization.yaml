@@ -8,6 +8,28 @@ resources:
   - ../../base/zitadel
   - network-policy.yaml
   - authorization.yaml
+  - vault-secrets.yaml
+patches:
+  # The orchestrator's users: only the setup Job's first step reads them, and
+  # no Deployment does (../../README.md, Orchestrator's users).
+  - target: {kind: Job, name: cauce-identity-setup}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/initContainers/0/env/-
+        value:
+          name: IDP_ORCHESTRATOR_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cauce-orchestrator-vault
+              key: admin_password
+      - op: add
+        path: /spec/template/spec/initContainers/0/env/-
+        value:
+          name: IDP_ORCHESTRATOR_MEMBER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cauce-orchestrator-vault
+              key: member_password
 configMapGenerator:
   - name: zitadel-instance
     literals:

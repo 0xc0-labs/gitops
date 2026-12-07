@@ -62,6 +62,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: release
+            - configMapRef:
+                name: flags
           env:
             - name: NAMESPACE
               valueFrom:
