@@ -25,6 +25,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+        - protocol: TCP
+          port: 4143
     - to:
         - podSelector:
             matchLabels:
@@ -32,6 +34,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+        - protocol: TCP
+          port: 4143
     - to:
         - podSelector:
             matchLabels:
@@ -40,6 +44,8 @@ spec:
       ports:
         - protocol: TCP
           port: 7233
+        - protocol: TCP
+          port: 4143
     - to:
         - namespaceSelector:
             matchLabels:
@@ -91,6 +97,8 @@ spec:
       ports:
         - protocol: TCP
           port: 9000
+        - protocol: TCP
+          port: 4143
     # GitHub's API, through the sandboxes' proxy: the worker's only way out. A
     # policy cannot name a host, so the proxy's list decides which. The
     # proxy's ingress policy admits the worker.
@@ -124,6 +132,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+        - protocol: TCP
+          port: 4143
 ---
 # The proxy's listener, for the worker: the `/claude` route.
 apiVersion: networking.k8s.io/v1
@@ -145,6 +155,8 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+        - protocol: TCP
+          port: 4143
 ---
 # The API starts and reads runs in Temporal. The frontend's side is in
 # `apps/matchmark-temporal/prod/network-policy.yaml`.
@@ -168,3 +180,5 @@ spec:
       ports:
         - protocol: TCP
           port: 7233
+        - protocol: TCP
+          port: 4143

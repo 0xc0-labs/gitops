@@ -47,6 +47,21 @@ A person's step: after the first sync, open
 `https://plane.int.0xc0.cc/god-mode/` over WARP and create the instance's
 admin there.
 
+## Mesh
+
+The namespace is meshed (`linkerd.io/inject: enabled`, workspace#349): every
+pod runs Linkerd's proxy as a native sidecar, and its calls to Matchmark's API
+and the other way round go over mutual TLS. `network-policy-mesh.yaml` opens the
+control plane and Prometheus's scrape of the proxies' port 4191; the two rules
+that cross to `matchmark` list the proxy's port 4143 beside 8000
+(`platform/linkerd/README.md`, Meshed namespaces); inside the namespace
+`within-namespace` already admits it. PostgreSQL and Traefik are not meshed.
+
+No pod here runs on the `sandbox` pool: its taint keeps out any pod without the
+toleration, and `platform/admission-policies` places every pod of this namespace
+on `apps`. The chart's migration Job ends with its main container: the proxy is
+a native sidecar.
+
 ## Backups
 
 Every volume is Longhorn's, in PBS's nightly backup of the RKE2 VMs (03:00):

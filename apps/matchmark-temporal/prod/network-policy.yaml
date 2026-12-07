@@ -37,6 +37,8 @@ spec:
         - {protocol: TCP, port: 6935}
         - {protocol: TCP, port: 7239}
         - {protocol: TCP, port: 6939}
+        # The proxy's inbound port: meshed pods reach each other through it.
+        - {protocol: TCP, port: 4143}
   egress:
     - to:
         - podSelector:
@@ -78,6 +80,8 @@ spec:
       ports:
         - protocol: TCP
           port: 7233
+        - protocol: TCP
+          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -104,6 +108,8 @@ spec:
       ports:
         - protocol: TCP
           port: 7233
+        - protocol: TCP
+          port: 4143
 ---
 # PostgreSQL: the four server pods, and the schema Job (the namespace Job
 # shares its labels and opens no connection to it). The server's side is in
