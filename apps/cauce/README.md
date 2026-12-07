@@ -492,11 +492,23 @@ setup Job's `store` step already pins, which has `wget`:
 
 ```
 IMG=$(kubectl -n cauce-staging get job cauce-identity-setup -o jsonpath='{.spec.template.spec.initContainers[?(@.name=="store")].image}')
-kubectl -n cauce-staging run mesh-check --rm -i --restart=Never --image="$IMG" --labels=app.kubernetes.io/name=cauce-api --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"mesh-check","image":"'"$IMG"'","securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' --command -- sh -c 'wget -S -O- -T 5 http://cauce-identity-broker:8081/healthz 2>&1 | head -3'
+kubectl -n cauce-staging run mesh-check --rm -i --restart=Never --image="$IMG" --labels=app.kubernetes.io/name=cauce-api --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"mesh-check","image":"'"$IMG"'","command":["sh","-c","wget -S -O- -T 5 http://cauce-identity-broker:8081/mesh-check 2>&1 | head -3; wget -S -O- -T 5 http://cauce-web/ 2>&1 | head -3"],"readinessProbe":{"exec":{"command":["false"]},"periodSeconds":5},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}'
 ```
 
-A `403 Forbidden` is Linkerd's refusal for the ServiceAccount `default`; the
-API's own pods get a 200 on the same path. Then
+Three details of the command matter. `command` goes inside the override's
+container: an override's `containers` entry replaces the container `kubectl
+run` builds, so a `--command` flag beside it is lost and the pod runs the
+image's own entrypoint. The path is not a probe path: while a `Server` has no
+route, Linkerd authorizes the probe paths (`/healthz` among them) for every
+caller, so a call to one gets 200 and proves nothing. And the readiness probe
+that always fails keeps the pod, labelled as the API, out of the `cauce-api`
+Service's endpoints for as long as it lives, so Traefik never routes a real
+request to it.
+
+The first call must print `403 Forbidden`, Linkerd's refusal for the
+ServiceAccount `default`; the API's own pods get the broker's application
+answer on the same path instead. The second must fail with a network refusal
+(a 504 or a timeout). Then
 `inbound_http_authz_deny_total{namespace="cauce-staging",deployment="cauce-identity-broker"}`
 rises by one, and
 `sum by (deployment, client_id) (rate(request_total{namespace="cauce-staging",
