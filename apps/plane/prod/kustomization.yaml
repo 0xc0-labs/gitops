@@ -21,6 +21,7 @@ helmCharts:
 resources:
   - namespace.yaml
   - network-policy.yaml
+  - network-policy-mesh.yaml
   - vault-secrets.yaml
   - httproute.yaml
 configMapGenerator:
