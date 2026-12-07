@@ -383,16 +383,53 @@ curl -i https://cauce.0xc0.cc/healthz                      # 200
 
 ## Mesh
 
-`cauce-staging` is meshed except its provider (workspace#349; production is
-not): the Namespace carries `linkerd.io/inject: enabled`, and every pod has
+`cauce-staging` is meshed except its provider (workspace#349): the Namespace carries `linkerd.io/inject: enabled`, and every pod has
 Linkerd's proxy but Zitadel's and the identity setup Job's, which carry
 `linkerd.io/inject: disabled` (`staging/kustomization.yaml`). Traefik to the
 front and the API, and the API to the broker, are mutual TLS. Traefik to the
 console, and the API, the broker and the setup Job to Zitadel, are plain, as
 they were. What Linkerd's proxies and the control plane need from a namespace
 is in `platform/linkerd/README.md` (Meshed namespaces); `staging/mesh` holds
-this namespace's side of it. Production's single piece and its Namespace do
-not change.
+this namespace's side of it.
+
+**Production is meshed too** (workspace#349), the single piece `cauce` and
+its migration Job, and follows the same model, so both read alike:
+`prod/namespace.yaml` carries `linkerd.io/inject: enabled` and
+`config.linkerd.io/default-inbound-policy: deny`, and `prod/mesh` holds the
+control plane's egress, Prometheus's ingress to the proxies' admin port and,
+by `authorization.yaml`, a `Server` for `cauce`'s port that admits Traefik's
+ServiceAccount (`traefik/traefik`) and nobody else. Traefik's hop is mutual
+TLS; `http-from-traefik` (`base/single/network-policy.yaml`) admits TCP 4143
+beside 8080. What differs from staging: one piece, so one `Server` and no
+broker hop; no provider, so nothing is held out of the mesh. The policies are
+at wave 0, before the migration at wave 1, so its proxy gets its identity.
+The Deployment carries the injection annotation on its template, so the first
+sync rolls it once: `Recreate` makes that a few seconds of 503.
+
+**Reverting production alone.** Remove `linkerd.io/inject`, and
+`config.linkerd.io/default-inbound-policy` with it, from `prod/namespace.yaml`
+and the template annotation from `prod/kustomization.yaml`; the Deployment
+rolls without the proxy. The rest can stay: the `Server`s and policies select
+pods that have no proxy, and the extra NetworkPolicy ports open nothing a
+plain pod listens on. A namespace's annotation is read when a pod is created,
+so a pod that is already running keeps what it has.
+
+**Check after the sync, in production.** The pod is 2/2, `cauce-migrate`
+completes, `https://cauce.0xc0.cc/` answers as before, and
+`sum by (client_id, tls) (rate(request_total{namespace="cauce", direction="inbound"}[5m]))`
+shows Traefik's `client_id` with `tls="true"`. The refusal needs a caller the
+NetworkPolicy lets in and the `Server` does not: a pod in the `traefik`
+namespace, labelled as Traefik, under its `default` ServiceAccount (the image
+is the one staging's setup Job pins, public, with `wget`). It must print
+`403 Forbidden` from Linkerd, on a path that is not a probe, and
+`inbound_http_authz_deny_total{namespace="cauce"}` rises by one. The readiness
+probe that always fails keeps it out of Traefik's Service for as long as it
+lives:
+
+```
+IMG=$(kubectl -n cauce-staging get job cauce-identity-setup -o jsonpath='{.spec.template.spec.initContainers[?(@.name=="store")].image}')
+kubectl -n traefik run mesh-check --rm -i --restart=Never --image="$IMG" --labels=app.kubernetes.io/name=traefik --overrides='{"spec":{"automountServiceAccountToken":false,"containers":[{"name":"mesh-check","image":"'"$IMG"'","command":["sh","-c","wget -S -O- -T 5 http://cauce.cauce/mesh-check 2>&1 | head -3"],"readinessProbe":{"exec":{"command":["false"]},"periodSeconds":5},"securityContext":{"allowPrivilegeEscalation":false,"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"},"capabilities":{"drop":["ALL"]}}}]}}'
+```
 
 **Why the provider is not meshed yet.** A first change meshed it too, and its
 sync failed: the identity setup Job's `issue` step reported
