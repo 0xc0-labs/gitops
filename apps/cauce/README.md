@@ -381,6 +381,69 @@ kubectl -n cauce get pod -l app.kubernetes.io/name=cauce   # Ready (prod)
 curl -i https://cauce.0xc0.cc/healthz                      # 200
 ```
 
+## Mesh
+
+`cauce-staging` is meshed (workspace#349; production is not): the Namespace
+carries `linkerd.io/inject: enabled`, and every pod has Linkerd's proxy, so
+each hop inside the namespace is mutual TLS: Traefik to the front, the API
+and the console; the API to the broker and to Zitadel; the broker and the
+identity setup Job to Zitadel. What Linkerd's proxies and the control plane
+need from a namespace is in `platform/linkerd/README.md` (Meshed namespaces);
+`staging/mesh` holds this namespace's side of it. Production's single piece
+and its Namespace do not change.
+
+**Identity is the ServiceAccount.** The API and the broker used to share
+`default`; each has its own now (`cauce-api`, `cauce-identity-broker`), and
+the Jobs keep theirs (`identity-setup`). Traefik's is `traefik`, in its
+namespace.
+
+**What the policies admit.** The Namespace's default is `deny`
+(`config.linkerd.io/default-inbound-policy`): a port that no `Server` lists
+admits nobody. Each listed port admits the identities below and nothing else,
+plain connections included (`staging/mesh/authorization.yaml`). The kubelet's
+probes pass: with no route on a `Server`, Linkerd authorizes them by itself,
+so the Jobs, which listen on nothing, and the Deployments' probes need no
+rule.
+
+| Port | Admits |
+|---|---|
+| `cauce-api` 8080, `cauce-web` 8080 | Traefik (`traefik/traefik`) |
+| `cauce-identity-broker` 8081 | `cauce-api`'s ServiceAccount |
+| `zitadel` 8080 | `cauce-api`, `cauce-identity-broker`, `identity-setup` and Traefik (the console's route) |
+| every proxy's admin port | the pod network, which the NetworkPolicy `mesh-admin-from-prometheus` narrows to Prometheus's pods |
+
+Zitadel's `/debug/metrics` is on the provider's own port, which Prometheus
+reaches in plain text: that scrape is refused now, so its target is down.
+Authorizing it would take either the whole pod network on that port, which
+lets any pod with the callers' labels skip the identity check, or Prometheus
+meshed (a follow-up).
+
+**NetworkPolicies.** A meshed client connects to a meshed server on the
+server's proxy, TCP 4143, so `staging/mesh/network-policy.yaml` opens that
+port beside each port the pieces' policies already open, on both sides of each
+hop, and every pod's egress to the control plane (identity 8080, destination
+8086, policy 8090) and Prometheus's ingress to the proxies' admin port (4191).
+The application ports stay open as before: what refuses a plain connection to
+them is Linkerd's policy, not the NetworkPolicy.
+
+**Traefik.** It is meshed for its outbound hops (`platform/traefik`, and
+`platform/linkerd/README.md`, Traefik). The three Services it routes to carry
+`traefik.io/service.nativelb: "true"` (`base/api`, `base/web` and the Zitadel
+values), so it connects to each Service's address and its proxy chooses the
+endpoint, with mutual TLS to the pod's proxy. Traefik's default would connect
+to a pod's address, which Linkerd's documentation says needs ingress mode.
+The sync takes both Applications: until `traefik` has rolled its pods,
+Traefik's plain connections to the meshed pieces are refused by their proxies
+(403), and staging alone is behind them.
+
+**Seen after the sync** (the orchestrator's): a sign-in on
+`cauce-staging.0xc0.cc` works; the proxies' metrics show the hops as mutual TLS,
+`sum by (deployment, client_id) (rate(request_total{namespace="cauce-staging",
+direction="inbound", tls="true"}[5m]))` in Grafana's Explore, one `client_id`
+per row of the table above; and a pod of this namespace under another
+ServiceAccount (not `cauce-api`) that calls `cauce-identity-broker:8081` is
+refused, with a 403 for plain HTTP.
+
 ## Identity
 
 Staging, and only staging for now, runs its own Zitadel, the identity provider

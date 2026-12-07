@@ -1,0 +1,148 @@
+# Who may call what, by the ServiceAccount a proxy's certificate carries
+# (../../README.md, Mesh). The namespace's default is `deny`, so a port that
+# no Server below lists admits nobody; a listed one admits the clients its
+# policies name and, while it has no route of its own, the kubelet's probes
+# (Linkerd authorizes them by itself,
+# https://linkerd.io/2-edge/features/server-policy/).
+#
+# The pieces' ports. The `http` ports are named in each Deployment.
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: cauce-api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cauce-api
+  port: http
+---
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: cauce-web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cauce-web
+  port: http
+---
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: cauce-identity-broker
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cauce-identity-broker
+  port: http
+---
+# The provider's port also serves HTTP/1 (the probes, the scrape) beside the
+# HTTP/2 the callers speak, so the protocol is left to detection.
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: zitadel
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: zitadel
+      app.kubernetes.io/component: start
+  port: http2-server
+---
+# The proxy's own port, for the `linkerd-proxy` PodMonitor.
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: proxy-admin
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: Exists
+  port: linkerd-admin
+  proxyProtocol: HTTP/1
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: traefik
+spec:
+  identityRefs:
+    - {kind: ServiceAccount, name: traefik, namespace: traefik}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: cauce-api
+spec:
+  identityRefs:
+    - {kind: ServiceAccount, name: cauce-api}
+---
+# One resource listing the four: several identities in one are alternatives,
+# while several authentications on one policy must all match.
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: zitadel-callers
+spec:
+  identityRefs:
+    - {kind: ServiceAccount, name: cauce-api}
+    - {kind: ServiceAccount, name: cauce-identity-broker}
+    - {kind: ServiceAccount, name: identity-setup}
+    - {kind: ServiceAccount, name: traefik, namespace: traefik}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: cauce-api-from-traefik
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: cauce-api}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: MeshTLSAuthentication, name: traefik}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: cauce-web-from-traefik
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: cauce-web}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: MeshTLSAuthentication, name: traefik}
+---
+# The broker answers `cauce-api`'s ServiceAccount alone.
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: cauce-identity-broker-from-api
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: cauce-identity-broker}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: MeshTLSAuthentication, name: cauce-api}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: zitadel-from-callers
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: zitadel}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: MeshTLSAuthentication, name: zitadel-callers}
+---
+# Prometheus is not meshed, so it has no identity to name: the pod network,
+# and the NetworkPolicy `mesh-admin-from-prometheus` narrows it to Prometheus.
+apiVersion: policy.linkerd.io/v1alpha1
+kind: NetworkAuthentication
+metadata:
+  name: pod-network
+spec:
+  networks:
+    - cidr: 10.42.0.0/16
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: proxy-admin-from-prometheus
+spec:
+  targetRef: {group: policy.linkerd.io, kind: Server, name: proxy-admin}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: NetworkAuthentication, name: pod-network}

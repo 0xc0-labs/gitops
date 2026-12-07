@@ -30,8 +30,8 @@ by hand:
   proxy and the CNI plugin (`v1.7.1` goes with this release).
 - **A bump is an issue, and it is done by hand.** The org runs no Renovate
   configuration, so nothing proposes a new tag: someone opens an issue for it,
-  reads the edge release's notes, tries it on staging (a meshed staging
-  namespace, once one exists) and merges a PR that moves the charts and the
+  reads the edge release's notes, tries it on staging (`cauce-staging`,
+  the first meshed namespace) and merges a PR that moves the charts and the
   three digests together.
 
 ## Certificates
@@ -180,9 +180,40 @@ below. A namespace that denies by default admits:
   TCP 4143, the proxy's inbound port, when a client reaches a server over
   mutual TLS.
 
+Two things a namespace may add: `config.linkerd.io/default-inbound-policy:
+deny` on its Namespace, with a `Server` for each port that must answer and an
+`AuthorizationPolicy` by ServiceAccount (Linkerd's own probes keep passing
+while a `Server` has no route); and, when a client reaches a Service whose
+pods are meshed, the Service's address instead of a pod's, which is how
+Traefik is meshed (below). `cauce-staging` is the first
+(`apps/cauce/README.md`, Mesh).
+
 The control plane's side is `network-policy.yaml` here: it admits the three
 ports from any namespace and the proxies' and controllers' metrics ports from
 Prometheus.
+
+## Traefik
+
+The `traefik` namespace is meshed (`platform/traefik`) for what Traefik sends,
+not for what it receives. Linkerd's
+[ingress guide](https://linkerd.io/2-edge/tasks/using-ingress/) says Traefik
+needs `linkerd.io/inject: ingress` because it connects to a pod's address,
+and that every route then names its Service in an `l5d-dst-override` header,
+which the ingress must also strip from clients, on every route, or it is an
+open relay. The guide's other form is the one used: the Service's address, with
+`traefik.io/service.nativelb: "true"` on the Service, so the proxy sees the
+Service and the default mode applies. A route to a Service without the
+annotation keeps going to a pod's address, as before.
+
+- **The entrypoints skip the proxy** (`config.linkerd.io/skip-inbound-ports:
+  8000,8443,8444`). An inbound proxy connects to the application from the
+  loopback address, so Traefik would see no client: `forwardedHeaders`, the
+  CrowdSec bouncer and the NetworkPolicy's load balancer addresses all rely on
+  the real one. Traefik terminates TLS there, so the proxy would only see
+  opaque bytes. Metrics (9100) and probes pass through the proxy.
+- **The annotation is per Service.** Moving all of
+  them at once (`providers.kubernetesGateway.nativeLBByDefault`) is a decision
+  for when more namespaces are meshed.
 
 ## Observability
 

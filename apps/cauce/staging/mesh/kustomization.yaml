@@ -1,0 +1,8 @@
+# What Linkerd's mesh admits in the staging namespace (../../README.md, Mesh):
+# the policies that open the proxies' ports, and the authorizations by
+# ServiceAccount. `apps/cauce/staging` includes this directory.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - network-policy.yaml
+  - authorization.yaml
