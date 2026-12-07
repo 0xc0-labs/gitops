@@ -20,3 +20,28 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+        # The CMS's proxy reaches Mautic's over mTLS, on its inbound port.
+        - protocol: TCP
+          port: 4143
+---
+# The namespace is meshed (linkerd.io/inject on its Namespace). Egress is open,
+# so only Prometheus's scrape of the proxy's admin port needs a rule
+# (../../../platform/linkerd/README.md, Meshed namespaces).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mesh-metrics-from-prometheus
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 4191}

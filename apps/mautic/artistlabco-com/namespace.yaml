@@ -12,4 +12,5 @@ metadata:
     vault.0xc0.cc/apps: "true"
   # No pruning: deleting it deletes everything in it.
   annotations:
+    linkerd.io/inject: enabled
     argocd.argoproj.io/sync-options: Prune=false
