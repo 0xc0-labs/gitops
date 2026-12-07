@@ -10,5 +10,3 @@ metadata:
     gateway.0xc0.cc/web: "true"
     vault.0xc0.cc/apps: "true"
     vault.0xc0.cc/cms: "true"
-  annotations:
-    linkerd.io/inject: enabled

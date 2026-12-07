@@ -17,17 +17,9 @@ domain with its own key.
 The public name serves what contacts reach and answers `403` on every admin
 path (`base/httproute.yaml`).
 
-A site's namespace is meshed (`linkerd.io/inject: enabled` in its
-`namespace.yaml`): Linkerd's proxy runs beside the pod, and the CMS reaches the
-API over mutual TLS, which `<site>/network-policy.yaml` admits on TCP 4143 along
-with Prometheus's scrape of the proxy
-([`platform/linkerd`](../../platform/linkerd/README.md#meshed-namespaces)).
-MariaDB's port 3306 is one of the proxy's opaque ports.
-
 ## Adding a site
 
-1. Copy `artistlabco-com/` to `<site>/` (its Namespace is meshed: keep the
-   annotation) and replace its name in the
+1. Copy `artistlabco-com/` to `<site>/` and replace its name in the
    namespace, the database and user (`MAUTIC_DB_*`), `SITE_URL` (the public
    name), `CMS_API_EMAIL` (an address on the site's domain) and the
    hostnames. The public one is `mautic.<domain>`, on that domain's HTTPS
