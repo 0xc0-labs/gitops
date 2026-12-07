@@ -34,9 +34,9 @@ patches:
           metadata:
             annotations:
               linkerd.io/inject: enabled
-  # The provider's proxy admits every caller, meshed or not, and no `Server`
-  # narrows it: the open step of its two (../README.md, Mesh). Its
-  # `Server`, routes and authorizations are the next change's.
+  # The pod's default for a port no `Server` lists. Its one port has one
+  # (`zitadel/authorization.yaml`); the annotation stays so that this change
+  # does not restart the provider (../README.md, Mesh).
   - target: {kind: Deployment, name: zitadel}
     patch: |-
       apiVersion: apps/v1

@@ -7,6 +7,7 @@ namespace: cauce-staging
 resources:
   - ../../base/zitadel
   - network-policy.yaml
+  - authorization.yaml
 configMapGenerator:
   - name: zitadel-instance
     literals:

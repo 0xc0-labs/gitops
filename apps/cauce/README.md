@@ -478,24 +478,41 @@ and the cause is **not shown**. What the code and the documentation do show:
   `inbound_http_route_not_found_total` against a request that was let in and
   failed afterwards.
 
-**Step 1, open (this state).** Zitadel's pod has the proxy with
+**Step 1, open (done).** Zitadel's pod got the proxy with
 `config.linkerd.io/default-inbound-policy: all-unauthenticated` and **no
-`Server`**, so it admits every caller, meshed or not, and the callers lose
+`Server`**, so it admitted every caller, meshed or not, and the callers lost
 `skip-outbound-ports`. The NetworkPolicies open 4143 between the three callers,
 Traefik and Zitadel (`staging/zitadel/network-policy.yaml`,
-`staging/mesh/network-policy.yaml`); 8080 stays open for Prometheus's scrape,
-which is not meshed, and the probes. Nothing is refused, so a failure here is
-not a policy: if the setup fails, it fails for the path, and the
-proxies' logs and `inbound_http_authz_deny_total` (zero) say so. Keep them
-before the pods go. Read the callers by identity:
-`sum by (client_id, tls) (rate(request_total{namespace="cauce-staging",
-deployment="zitadel", direction="inbound"}[5m]))`: each of the three shows
-with its `client_id`, none as `tls="no_identity"`.
+`staging/mesh/network-policy.yaml`). Checked after its sync (2026-12-07): the
+setup Job completed meshed and Zitadel's inbound proxy showed
+`identity-setup`, `cauce-identity-broker` and `traefik.traefik` with
+`tls="true"`; the kubelet's probes and Prometheus's scrape showed as
+`no_identity`, which is what the routes of step 2 have to admit.
 
-**Step 2, policy.** Once step 1 holds across a deploy, the `Server` with its
-routes (the probes, the scrape, the callers), the authorizations by
-ServiceAccount and Traefik's. A would-be denial is not previewable (above),
-so the step carries its own test: the check below, run before and after.
+**Step 2, policy (this state).** `staging/zitadel/authorization.yaml`: the
+`Server` for Zitadel's port (`http2-server`, the chart's name), three routes
+and their authorizations. A `Server` with routes gets no probe route from
+Linkerd, so each kind of caller is a route, and a request that matches none is
+refused:
+
+| Route | Admits |
+|---|---|
+| `/debug/healthz`, `/debug/ready` | the kubelet: `10.10.4.0/24` (the node) and `10.42.0.0/16` (the pod network's gateway on it) |
+| `/debug/metrics` | the pod network, because Prometheus is not meshed and has no identity; the NetworkPolicy `zitadel-ingress` narrows it to Prometheus and Traefik. A meshed pod that reaches 8080 can read the metrics and nothing else |
+| every other path | `cauce-api`, `cauce-identity-broker`, `identity-setup` and `traefik/traefik`, by ServiceAccount |
+
+The objects the `Server` points at are at wave 0 and the `Server` at wave 1, so
+its first moment already admits the callers. The pod keeps
+`all-unauthenticated` as the default of a port no `Server` lists: Zitadel
+listens on 8080 alone, and removing the annotation would restart it.
+
+**Reverting step 2.** Delete `staging/zitadel/authorization.yaml` and its line
+in `staging/zitadel/kustomization.yaml`; Argo CD prunes the `Server` and the
+pod goes back to the default policy with no restart. If the sync stalls, look
+first at `inbound_http_authz_deny_total` and `inbound_http_route_not_found_total`
+on Zitadel's proxy (`kubectl -n cauce-staging port-forward deploy/zitadel 4191`):
+a caller denied there is missing from `zitadel-callers`; a probe path that the
+pod answers with a restart loop is missing from `zitadel-probes`.
 
 **Identity is the ServiceAccount.** The API and the broker used to share
 `default`; each has its own now (`cauce-api`, `cauce-identity-broker`), and
@@ -515,10 +532,7 @@ so the Deployments' probes need no rule. The Jobs listen on nothing.
 | `cauce-identity-broker` 8081 | `cauce-api`'s ServiceAccount |
 | every proxy's admin port | the pod network, which the NetworkPolicy `mesh-admin-from-prometheus` narrows to Prometheus's pods |
 
-Zitadel's pod has a proxy but no `Server` yet (Mesh, step 1), so its default
-policy, `all-unauthenticated`, applies and none of this does: its port, the
-probes and Prometheus's scrape admit every caller, under the NetworkPolicies
-of `zitadel/network-policy.yaml`.
+Zitadel's port has its own `Server` (Mesh, step 2).
 
 **NetworkPolicies.** A meshed client connects to a meshed server on the
 server's proxy, TCP 4143, so `staging/mesh/network-policy.yaml` opens that
@@ -567,6 +581,29 @@ direction="inbound", tls="true"}[5m]))` shows one `client_id` per row of the
 table above. The call to Zitadel stays out of this check on purpose: it
 exercises no account, and `identity-setup` (the application's own step) is
 what calls it on every sync.
+
+**Check after the sync, Zitadel's side.** A meshed pod under `default`,
+labelled as the API so the NetworkPolicies let it reach Zitadel, calls a path
+that is not a probe. The client speaks h2c with prior knowledge, as the
+Service's `appProtocol` makes every meshed client's proxy expect
+(`platform/linkerd/README.md`, Mesh a dependency in two steps); `wget` would be reset
+before it got an answer. The image is `alpine/k8s`, the pin of
+`staging/zitadel/kustomization.yaml`:
+
+```
+IMG=docker.io/alpine/k8s:1.36.4@sha256:358ddfc2d6ff3f00dd461dbd79aaa6d6738709f225b8da0945bb63bd4dbc304e
+kubectl -n cauce-staging run mesh-check-zitadel --rm -i --restart=Never --image="$IMG" --labels=app.kubernetes.io/name=cauce-api --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"mesh-check-zitadel","image":"'"$IMG"'","command":["sh","-c","curl -s -o /dev/null -w \"%{http_code}\\n\" --http2-prior-knowledge -m 5 http://zitadel:8080/.well-known/openid-configuration"],"readinessProbe":{"exec":{"command":["false"]},"periodSeconds":5},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}'
+```
+
+The call must print `403`, Linkerd's refusal for the ServiceAccount
+`default`, and
+`inbound_http_authz_deny_total{namespace="cauce-staging",deployment="zitadel"}`
+rises by one. (The probe paths admit the pod network, so they would answer
+this pod: they are no test of the policy.) A listed caller needs no test of its own:
+`identity-setup` calls Zitadel on every sync, and
+`sum by (client_id, tls) (rate(request_total{namespace="cauce-staging",
+deployment="zitadel", direction="inbound"}[5m]))` shows each of the four
+identities with `tls="true"`. Prometheus's `up{job="zitadel"}` stays `1`.
 
 ## Identity
 
