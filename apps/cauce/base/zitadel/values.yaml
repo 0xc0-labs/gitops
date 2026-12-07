@@ -13,12 +13,12 @@ serviceAccount:
 initJob:
   annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
   resources:
-    requests: {cpu: 50m, memory: 128Mi}
+    requests: {cpu: 10m, memory: 32Mi}
     limits: {memory: 512Mi}
 setupJob:
   annotations: {helm.sh/hook: null, helm.sh/hook-delete-policy: null, helm.sh/hook-weight: null}
   resources:
-    requests: {cpu: 50m, memory: 128Mi}
+    requests: {cpu: 10m, memory: 32Mi}
     limits: {memory: 512Mi}
 # A post-delete hook: Argo CD never deletes a release.
 cleanupJob:
@@ -40,10 +40,10 @@ securityContext:
     drop: [ALL]
 
 replicaCount: 1
-# No initial estimate from use yet (../../README.md, Resources).
+# Set from three days of staging at rest (../../README.md, Resources).
 resources:
-  requests: {cpu: 100m, memory: 256Mi}
-  limits: {memory: 512Mi}
+  requests: {cpu: 30m, memory: 192Mi}
+  limits: {memory: 384Mi}
 
 metrics:
   enabled: true

@@ -19,6 +19,10 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+        # Traefik is meshed: its hop arrives on the proxy's inbound port
+        # (platform/linkerd/README.md, Meshed namespaces).
+        - protocol: TCP
+          port: 4143
 ---
 # The shared PostgreSQL: the application's pods and the migration's, nothing
 # else here. `platform/postgres/network-policy.yaml` admits the same two. Wave

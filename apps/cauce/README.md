@@ -100,6 +100,15 @@ the front's own `/healthz` is for its pod's probes. The route does not rewrite
 its own origin (`Origin` equal to `Host`), which one host for both pieces keeps
 true.
 
+`/ui/console` is the exception to the table, in staging: the identity
+provider's mail links to `/ui/console?login_hint=<login name>`, and Traefik's
+access log keeps the query in `RequestPath` with no setting to drop it alone.
+`staging/ingressroute-console.yaml` is an IngressRoute for that path with its
+router's access log off, to the same `cauce-web` with `security-headers`. When
+`/login/sso/return` is built (design 12.2, point 7), it goes in that route's
+match. To check after a sync: a request to `/ui/console?x=1` leaves no line in
+the Traefik pods' logs, and one to another path still does.
+
 ### Order of a sync
 
 | Wave | What |
@@ -153,7 +162,7 @@ namespace (`<namespace>` is `cauce` or `cauce-staging`):
 | Path (mount `apps`) | Keys | Read by |
 |---|---|---|
 | `<namespace>/database` | `password` | `cauce-database` (`base/vault-secrets.yaml`), into `PGPASSWORD` of the Deployment and the migration. Generated, hex. The role and database `<namespace>` on the shared PostgreSQL: `platform/postgres` sets it; the Deployment (`cauce`, or `cauce-api` with two pieces) restarts when it changes |
-| `<namespace>/demo-users` | `levantina`, `aceites`, `norvik`, `aurelia`, `meridian`, `pallas`, `admin` | `cauce-demo-users` (`base/vault-secrets.yaml`), into `cauce-demo-users-vault`, which the seed container of the migration Job takes. One password per login, each generated, hex; nothing restarts when one changes |
+| `<namespace>/demo-users` | `admin` | `cauce-demo-users` (`base/vault-secrets.yaml`), into `cauce-demo-users-vault`, whose `admin` key the seed container of the migration Job takes as `SEED_PASSWORD_ADMIN`. The administrator's password, generated, hex; nothing restarts when it changes. The path may still hold six more keys (`levantina`, `aceites`, `norvik`, `aurelia`, `meridian`, `pallas`): nothing reads them, since the application's seed ignores them from v0.20.0 and its other users have no password. The operator removes them from Vault when they choose to; the manifests work before and after |
 | `shared/ghcr-pull` | `username`, `password` | `ghcr-pull`, the image pull (`ghcr-pull-vault`); every private image's namespace reads it |
 
 The three are in wave 0, with the `vault-secrets` ServiceAccount and VaultAuth
@@ -296,25 +305,25 @@ older image reads them as required.
 
 ## Seed users
 
-The application's seed users exist in production with the passwords Vault
-holds. The Job `cauce-migrate` runs two steps of the API's image, which has no
-shell, so they are two containers: `migrate` as an init container, then
-`seed` as the container. `seed` is idempotent: it creates the seed's rows
-when missing and sets each user's password from the variable
-`SEED_PASSWORD_<login>`, which it gets from `cauce-demo-users-vault` as an
-`envFrom` with that prefix (the keys are the logins; the application matches
-them without regard to case). It runs after the migrations, because it writes
-to tables they make, and before the Deployment's new pods (wave 2), so a
-version never serves without its users. A login with no variable is left
-unable to log in, and the application logs it by login.
+The administrator exists in production with the password Vault holds. The
+Job `cauce-migrate` runs two steps of the API's image, which has no shell, so
+they are two containers: `migrate` as an init container, then `seed` as the
+container. `seed` is idempotent: it creates the seed's rows when missing and
+sets the administrator's password alone, from `SEED_PASSWORD_ADMIN`, which it
+gets from the `admin` key of `cauce-demo-users-vault`. The seed's other users
+have no password by design: they are entered from the administrator's session
+and nobody signs in as them, and the application logs each one it leaves so.
+It runs after the migrations, because it writes to tables they make, and
+before the Deployment's new pods (wave 2), so a version never serves without
+its administrator.
 
-Rotating a user's password is a write to Vault (`vault`'s README, Writing or
-rotating a secret: path `cauce/demo-users` in mount `apps`, the login as the
-key) and a sync, since only the Job reads it. To hand one to a person, the
+Rotating the administrator's password is a write to Vault (`vault`'s README,
+Writing or rotating a secret: path `cauce/demo-users` in mount `apps`, key
+`admin`) and a sync, since only the Job reads it. To hand it to a person, the
 operator reads that one key, without printing the rest:
 
 ```sh
-vault kv get -mount=apps -field=<login> cauce/demo-users
+vault kv get -mount=apps -field=admin cauce/demo-users
 ```
 
 ## Client address
@@ -383,14 +392,51 @@ curl -i https://cauce.0xc0.cc/healthz                      # 200
 
 ## Mesh
 
-`cauce-staging` is meshed, its provider included (workspace#349; production is
-not): the Namespace carries `linkerd.io/inject: enabled`, and every pod has
+`cauce-staging` is meshed, its provider included (workspace#349): the Namespace carries `linkerd.io/inject: enabled`, and every pod has
 Linkerd's proxy, Zitadel's and the identity setup Job's too. Traefik to the
 front, the API and the console, the API and the broker and the setup Job to
 Zitadel, and the API to the broker are mutual TLS. What Linkerd's proxies and
 the control plane need from a namespace is in `platform/linkerd/README.md`
 (Meshed namespaces); `staging/mesh` holds this namespace's side of it.
-Production's single piece and its Namespace do not change.
+
+**Production is meshed too** (workspace#349), the single piece `cauce` and
+its migration Job, and follows the same model, so both read alike:
+`prod/namespace.yaml` carries `linkerd.io/inject: enabled` and
+`config.linkerd.io/default-inbound-policy: deny`, and `prod/mesh` holds the
+control plane's egress, Prometheus's ingress to the proxies' admin port and,
+by `authorization.yaml`, a `Server` for `cauce`'s port that admits Traefik's
+ServiceAccount (`traefik/traefik`) and nobody else. Traefik's hop is mutual
+TLS; `http-from-traefik` (`base/single/network-policy.yaml`) admits TCP 4143
+beside 8080. What differs from staging: one piece, so one `Server` and no
+broker hop; no provider, so nothing is held out of the mesh. The policies are
+at wave 0, before the migration at wave 1, so its proxy gets its identity.
+The Deployment carries the injection annotation on its template, so the first
+sync rolls it once: `Recreate` makes that a few seconds of 503.
+
+**Reverting production alone.** Remove `linkerd.io/inject`, and
+`config.linkerd.io/default-inbound-policy` with it, from `prod/namespace.yaml`
+and the template annotation from `prod/kustomization.yaml`; the Deployment
+rolls without the proxy. The rest can stay: the `Server`s and policies select
+pods that have no proxy, and the extra NetworkPolicy ports open nothing a
+plain pod listens on. A namespace's annotation is read when a pod is created,
+so a pod that is already running keeps what it has.
+
+**Check after the sync, in production.** The pod is 2/2, `cauce-migrate`
+completes, `https://cauce.0xc0.cc/` answers as before, and
+`sum by (client_id, tls) (rate(request_total{namespace="cauce", direction="inbound"}[5m]))`
+shows Traefik's `client_id` with `tls="true"`. The refusal needs a caller the
+NetworkPolicy lets in and the `Server` does not: a pod in the `traefik`
+namespace, labelled as Traefik, under its `default` ServiceAccount (the image
+is the one staging's setup Job pins, public, with `wget`). It must print
+`403 Forbidden` from Linkerd, on a path that is not a probe, and
+`inbound_http_authz_deny_total{namespace="cauce"}` rises by one. The readiness
+probe that always fails keeps it out of Traefik's Service for as long as it
+lives:
+
+```
+IMG=$(kubectl -n cauce-staging get job cauce-identity-setup -o jsonpath='{.spec.template.spec.initContainers[?(@.name=="store")].image}')
+kubectl -n traefik run mesh-check --rm -i --restart=Never --image="$IMG" --labels=app.kubernetes.io/name=traefik --overrides='{"spec":{"automountServiceAccountToken":false,"containers":[{"name":"mesh-check","image":"'"$IMG"'","command":["sh","-c","wget -S -O- -T 5 http://cauce.cauce/mesh-check 2>&1 | head -3"],"readinessProbe":{"exec":{"command":["false"]},"periodSeconds":5},"securityContext":{"allowPrivilegeEscalation":false,"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"},"capabilities":{"drop":["ALL"]}}}]}}'
+```
 
 **The provider is meshed in two steps** (#1029), each its own PR, each
 checked after its sync before the next. A first change meshed it in one and
@@ -402,26 +448,23 @@ and the cause is **not shown**. What the code and the documentation do show:
 - The proxy of a Job pod is a native sidecar, an init container that starts
   before `issue` (`platform/linkerd/README.md`), so the step was not ahead of
   its proxy.
-- **h2c.** The Service's port is `appProtocol: kubernetes.io/h2c` (the
-  chart's). Linkerd's policy controller (edge-26.12.1,
-  `policy-controller/core/src/outbound.rs`) maps it to `Http2`, and that
-  `appProtocol`, when present, wins over `config.linkerd.io/opaque-ports`
-  (`outbound/index.rs`). A **caller's outbound proxy** therefore sends every
-  request to the port as HTTP/2, whatever the application speaks: the
-  `policy-test` suite (`e2e_appprotocol.rs`) has a meshed `curl`, HTTP/1.1,
-  fail with a protocol error against a server that only speaks HTTP/1. The
-  failure is on the **caller's** side, so it does not depend on whether the
-  server is meshed, and `skip-outbound-ports` (the callers' stopgap until
-  this change) is the only reason it was never seen. Zitadel serves HTTP/2
-  over cleartext on that port (Backend protocols), so by the source an
-  HTTP/1.1 caller should pass, and **nothing proves it does**: it is the
-  first suspect if the setup Job fails again, and no test has run it.
-  **Decision: the `appProtocol` stays.** Traefik's Gateway provider accepts
-  no other value for an HTTP/2 backend (Backend protocols) and the API's
-  calls are HTTP/2, so dropping or overriding it would change what already
-  works on a guess; the fix, if the Job proves it breaks, is for the
-  setup's client to speak HTTP/2 with prior knowledge, a `cauce` change with
-  its own sibling issue, not a change here.
+- **h2c, shown in the cluster** (2026-12-07). The Service's port is
+  `appProtocol: kubernetes.io/h2c` (the chart's). Linkerd's policy controller
+  maps it to `Http2`, and it wins over `config.linkerd.io/opaque-ports`
+  (edge-26.12.1, `policy-controller/core/src/outbound.rs`). A **caller's
+  outbound proxy** therefore expects HTTP/2 from the application and resets
+  HTTP/1.1. From a meshed test pod, with Zitadel still unmeshed, a call to
+  `zitadel:8080/debug/healthz` answered `200` over
+  `curl --http2-prior-knowledge`, and was reset (`Connection reset by peer`)
+  over `curl --http1.1` and busybox `wget`; an unmeshed `wget` got `200`.
+  That is #1017's failure: reqwest speaks HTTP/1.1 to an `http://` URL. It
+  is the caller's side and does not depend on whether Zitadel is meshed;
+  `skip-outbound-ports` was the only reason it was never seen.
+  **Decision: the `appProtocol` stays**, because Traefik's Gateway provider
+  accepts no other value for an HTTP/2 backend (Backend protocols). The fix
+  is in the clients: cauce#355 made every client of `IDP_INTERNAL_URL` speak
+  h2c with prior knowledge, and its release (`v0.37.0-rc.77`) runs in
+  staging, so this change waits for nothing else.
 - A policy that sits on routes is not previewed by `audit`. The controller
   builds a route's authorizations from the `AuthorizationPolicy`s that target
   that route alone (`route_client_authzs` in
@@ -442,7 +485,7 @@ and the cause is **not shown**. What the code and the documentation do show:
 Traefik and Zitadel (`staging/zitadel/network-policy.yaml`,
 `staging/mesh/network-policy.yaml`); 8080 stays open for Prometheus's scrape,
 which is not meshed, and the probes. Nothing is refused, so a failure here is
-not a policy: if the setup fails again, it fails for the path, and the
+not a policy: if the setup fails, it fails for the path, and the
 proxies' logs and `inbound_http_authz_deny_total` (zero) say so. Keep them
 before the pods go. Read the callers by identity:
 `sum by (client_id, tls) (rate(request_total{namespace="cauce-staging",
@@ -1110,10 +1153,30 @@ Traefik (The console) and Prometheus's scrape of `/debug/metrics`
 
 ### Resources
 
-An estimate, not a measure. Zitadel 100m and 256Mi requested, 512Mi limit;
-its init and setup Jobs 50m and 128Mi, 512Mi limit (the setup Job runs the
-projections). No CPU limit. They are set from what the instance uses once it runs, in a
-follow-up: nothing could be measured before the first sync.
+Set from a measure of staging at rest: Prometheus, 2026-12-04 to 2026-12-07
+(about three days, `cauce-staging`, `container=~"zitadel.*"`), no restart and
+no OOM in the window. Nobody signs in through it yet, so the headroom is
+what stands in for sign-ins.
+
+| Container | Measured | Requested | Limit |
+|---|---|---|---|
+| `zitadel` memory | median 157Mi, p99 177Mi, max 187Mi | 192Mi | 384Mi |
+| `zitadel` CPU | median 16m, p99 32m, max 37m (5m rate) | 30m | none |
+| `zitadel-init`, `zitadel-setup` memory (the setup Job runs the projections) | 27 to 29Mi at peak | 32Mi | 512Mi (unchanged) |
+| `zitadel-init`, `zitadel-setup` CPU | 0.07 to 0.27 CPU seconds per run, over 12 runs | 10m | none |
+
+- The memory limit is twice the max for Zitadel. The Jobs keep 512Mi: the
+  27 to 29Mi comes from re-runs with nothing to migrate, and an upgrade makes
+  the setup Job migrate and run the projections over the whole event store,
+  which was not measured. A hook killed by OOM fails the hook and blocks every
+  sync of the namespace, and a limit reserves nothing on the node. Each concurrent sign-in hashes a
+  password with 19Mi of argon2id memory (`values.yaml`), so Zitadel's 197Mi
+  above the max holds about ten at once.
+- The requests sit near the median to p99, not at the max: a request is what
+  the scheduler reserves, and staging is idle.
+- No CPU limit, as before. There is no Login UI in staging, so none to size.
+- Measure again once sign-ins run (cauce#339); until then these are figures
+  for an idle instance.
 
 [design-platform]: https://github.com/0xc0-labs/workspace/blob/main/docs/design/platform.md
 [github-apps]: https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos
