@@ -14,6 +14,7 @@ resources:
   # broker).
   - ../base/broker
   - httproute.yaml
+  - ingressroute-console.yaml
   # The staging's own Zitadel, with a pin of its own (../README.md, Identity).
   - zitadel
   # What the mesh admits (../README.md, Mesh).

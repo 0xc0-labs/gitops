@@ -100,6 +100,15 @@ the front's own `/healthz` is for its pod's probes. The route does not rewrite
 its own origin (`Origin` equal to `Host`), which one host for both pieces keeps
 true.
 
+`/ui/console` is the exception to the table, in staging: the identity
+provider's mail links to `/ui/console?login_hint=<login name>`, and Traefik's
+access log keeps the query in `RequestPath` with no setting to drop it alone.
+`staging/ingressroute-console.yaml` is an IngressRoute for that path with its
+router's access log off, to the same `cauce-web` with `security-headers`. When
+`/login/sso/return` is built (design 12.2, point 7), it goes in that route's
+match. To check after a sync: a request to `/ui/console?x=1` leaves no line in
+the Traefik pods' logs, and one to another path still does.
+
 ### Order of a sync
 
 | Wave | What |
