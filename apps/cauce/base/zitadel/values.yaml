@@ -45,12 +45,6 @@ resources:
   requests: {cpu: 100m, memory: 256Mi}
   limits: {memory: 512Mi}
 
-# Traefik's route to the console connects to the Service's address, so its
-# proxy can encrypt the hop (staging/mesh).
-service:
-  annotations:
-    traefik.io/service.nativelb: "true"
-
 metrics:
   enabled: true
   serviceMonitor:
