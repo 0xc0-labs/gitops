@@ -34,9 +34,9 @@ patches:
           metadata:
             annotations:
               linkerd.io/inject: enabled
-  # The provider, and the Job that calls it, stay out of the mesh until their
-  # own change (../README.md, Mesh): a caller can reach the provider at every
-  # point of a sync.
+  # The provider's proxy admits every caller, meshed or not, and no `Server`
+  # narrows it: the open step of its two (../README.md, Mesh). Its
+  # `Server`, routes and authorizations are the next change's.
   - target: {kind: Deployment, name: zitadel}
     patch: |-
       apiVersion: apps/v1
@@ -47,33 +47,8 @@ patches:
         template:
           metadata:
             annotations:
-              linkerd.io/inject: disabled
-  # The two callers of the provider send nothing of theirs through their
-  # proxy to its port: it is the only 8080 they dial, so their traffic to it
-  # is byte for byte what it was before the mesh. The change that meshes the
-  # provider removes this line (../README.md, Mesh).
-  - target: {kind: Deployment, name: "cauce-(api|identity-broker)"}
-    patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: unused
-      spec:
-        template:
-          metadata:
-            annotations:
-              config.linkerd.io/skip-outbound-ports: "8080"
-  - target: {kind: Job, name: cauce-identity-setup}
-    patch: |-
-      apiVersion: batch/v1
-      kind: Job
-      metadata:
-        name: unused
-      spec:
-        template:
-          metadata:
-            annotations:
-              linkerd.io/inject: disabled
+              linkerd.io/inject: enabled
+              config.linkerd.io/default-inbound-policy: all-unauthenticated
   # Keeps the instance out of search results; the application already
   # refuses to be indexed (../README.md, Headers).
   - patch: |-

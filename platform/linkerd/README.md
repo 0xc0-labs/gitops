@@ -214,6 +214,16 @@ incident teaches, whatever it was:
 - While a server is out of the mesh, a meshed caller that must not change
   skips the proxy for its port (`config.linkerd.io/skip-outbound-ports`): its
   bytes are what they were.
+- **A Service port marked `kubernetes.io/h2c` (or `http`) makes every meshed
+  caller's proxy skip protocol detection and expect that protocol from the
+  application.** The policy controller maps `appProtocol` to the protocol and
+  it wins over `opaque-ports`. A client of such a port must speak it, with
+  prior knowledge for h2c, or its connection is reset: shown in the cluster
+  against Cauce's Zitadel (`curl --http2-prior-knowledge` `200`, `--http1.1`
+  and `wget` reset). It is the caller's side: whether the server is meshed
+  does not matter, so it appears the day a caller leaves
+  `skip-outbound-ports`. Changing the `appProtocol` is for a server that does
+  not serve the protocol; for one that does, the clients change.
 - A would-be refusal reads from the receiving proxy's
   `inbound_http_authz_deny_total` and `inbound_http_route_not_found_total`
   (requests), `inbound_tcp_authz_deny_total` (connections); a request let in

@@ -392,14 +392,12 @@ curl -i https://cauce.0xc0.cc/healthz                      # 200
 
 ## Mesh
 
-`cauce-staging` is meshed except its provider (workspace#349): the Namespace carries `linkerd.io/inject: enabled`, and every pod has
-Linkerd's proxy but Zitadel's and the identity setup Job's, which carry
-`linkerd.io/inject: disabled` (`staging/kustomization.yaml`). Traefik to the
-front and the API, and the API to the broker, are mutual TLS. Traefik to the
-console, and the API, the broker and the setup Job to Zitadel, are plain, as
-they were. What Linkerd's proxies and the control plane need from a namespace
-is in `platform/linkerd/README.md` (Meshed namespaces); `staging/mesh` holds
-this namespace's side of it.
+`cauce-staging` is meshed, its provider included (workspace#349): the Namespace carries `linkerd.io/inject: enabled`, and every pod has
+Linkerd's proxy, Zitadel's and the identity setup Job's too. Traefik to the
+front, the API and the console, the API and the broker and the setup Job to
+Zitadel, and the API to the broker are mutual TLS. What Linkerd's proxies and
+the control plane need from a namespace is in `platform/linkerd/README.md`
+(Meshed namespaces); `staging/mesh` holds this namespace's side of it.
 
 **Production is meshed too** (workspace#349), the single piece `cauce` and
 its migration Job, and follows the same model, so both read alike:
@@ -440,21 +438,33 @@ IMG=$(kubectl -n cauce-staging get job cauce-identity-setup -o jsonpath='{.spec.
 kubectl -n traefik run mesh-check --rm -i --restart=Never --image="$IMG" --labels=app.kubernetes.io/name=traefik --overrides='{"spec":{"automountServiceAccountToken":false,"containers":[{"name":"mesh-check","image":"'"$IMG"'","command":["sh","-c","wget -S -O- -T 5 http://cauce.cauce/mesh-check 2>&1 | head -3"],"readinessProbe":{"exec":{"command":["false"]},"periodSeconds":5},"securityContext":{"allowPrivilegeEscalation":false,"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"},"capabilities":{"drop":["ALL"]}}}]}}'
 ```
 
-**Why the provider is not meshed yet.** A first change meshed it too, and its
-sync failed: the identity setup Job's `issue` step reported
+**The provider is meshed in two steps** (#1029), each its own PR, each
+checked after its sync before the next. A first change meshed it in one and
+its sync failed: the identity setup Job's `issue` step reported
 `provider_unreachable` at about 1.8 s, twice, and the change was reverted
 (#1017, #1027). The pods and their logs were gone by the time anyone looked,
-and the cause is **not shown**. What the code and the documentation do show,
-as far as it narrows it:
+and the cause is **not shown**. What the code and the documentation do show:
 
 - The proxy of a Job pod is a native sidecar, an init container that starts
   before `issue` (`platform/linkerd/README.md`), so the step was not ahead of
   its proxy.
-- The Service's port is `appProtocol: kubernetes.io/h2c` (the chart's): the
-  caller's outbound proxy treats it as HTTP/2 and fails an HTTP/1-only server
-  with a protocol error (the `policy-test` suite of `linkerd/linkerd2`,
-  `e2e_appprotocol.rs`). Zitadel answers h2c, so it should not here; it is the
-  first thing to try, and not tried.
+- **h2c, shown in the cluster** (2026-12-07). The Service's port is
+  `appProtocol: kubernetes.io/h2c` (the chart's). Linkerd's policy controller
+  maps it to `Http2`, and it wins over `config.linkerd.io/opaque-ports`
+  (edge-26.12.1, `policy-controller/core/src/outbound.rs`). A **caller's
+  outbound proxy** therefore expects HTTP/2 from the application and resets
+  HTTP/1.1. From a meshed test pod, with Zitadel still unmeshed, a call to
+  `zitadel:8080/debug/healthz` answered `200` over
+  `curl --http2-prior-knowledge`, and was reset (`Connection reset by peer`)
+  over `curl --http1.1` and busybox `wget`; an unmeshed `wget` got `200`.
+  That is #1017's failure: reqwest speaks HTTP/1.1 to an `http://` URL. It
+  is the caller's side and does not depend on whether Zitadel is meshed;
+  `skip-outbound-ports` was the only reason it was never seen.
+  **Decision: the `appProtocol` stays**, because Traefik's Gateway provider
+  accepts no other value for an HTTP/2 backend (Backend protocols). The fix
+  is in the clients: cauce#355 made every client of `IDP_INTERNAL_URL` speak
+  h2c with prior knowledge, and its release (`v0.37.0-rc.77`) runs in
+  staging, so this change waits for nothing else.
 - A policy that sits on routes is not previewed by `audit`. The controller
   builds a route's authorizations from the `AuthorizationPolicy`s that target
   that route alone (`route_client_authzs` in
@@ -466,32 +476,26 @@ as far as it narrows it:
 - The proxy tells a refusal from a failure to forward by counters:
   `inbound_http_authz_deny_total` (an unauthorized request on a route) and
   `inbound_http_route_not_found_total` against a request that was let in and
-  failed afterwards. Which of them the incident was could have been read from
-  the provider's proxy, and was not kept.
+  failed afterwards.
 
-**The callers skip the proxy for Zitadel's port.** `cauce-api` and
-`cauce-identity-broker` carry `config.linkerd.io/skip-outbound-ports: "8080"`:
-Zitadel's Service is the only thing they dial on 8080, so what they send
-it is byte for byte what it was before the mesh, and **no caller can lose the provider at any point of a
-sync**. The setup Job is not meshed at all in this change. Zitadel's own
-pod, and Traefik's route to its console, stay plain.
+**Step 1, open (this state).** Zitadel's pod has the proxy with
+`config.linkerd.io/default-inbound-policy: all-unauthenticated` and **no
+`Server`**, so it admits every caller, meshed or not, and the callers lose
+`skip-outbound-ports`. The NetworkPolicies open 4143 between the three callers,
+Traefik and Zitadel (`staging/zitadel/network-policy.yaml`,
+`staging/mesh/network-policy.yaml`); 8080 stays open for Prometheus's scrape,
+which is not meshed, and the probes. Nothing is refused, so a failure here is
+not a policy: if the setup fails, it fails for the path, and the
+proxies' logs and `inbound_http_authz_deny_total` (zero) say so. Keep them
+before the pods go. Read the callers by identity:
+`sum by (client_id, tls) (rate(request_total{namespace="cauce-staging",
+deployment="zitadel", direction="inbound"}[5m]))`: each of the three shows
+with its `client_id`, none as `tls="no_identity"`.
 
-**The next change** meshes the provider in two steps, each its own PR and
-each with its check below:
-
-1. Zitadel's pod gets the proxy with `config.linkerd.io/default-inbound-policy:
-   all-unauthenticated` and **no `Server`**, so it admits every caller, meshed
-   or not; the callers lose `skip-outbound-ports`, and the setup Job is meshed.
-   Nothing is refused, so a failure here is not a policy and shows as one:
-   if the setup fails again, it fails for the path, and the proxies' logs
-   and `inbound_http_authz_deny_total` (zero) say so. Read the callers by
-   identity: `sum by (client_id, tls) (rate(request_total{namespace="cauce-staging",
-   deployment="zitadel", direction="inbound"}[5m]))`: each of the three shows
-   with its `client_id`, none as `tls="no_identity"`.
-2. Once that holds across a deploy, the `Server` with its routes (the
-   probes, the scrape, the callers) and the NetworkPolicies on 4143. A
-   would-be denial is not previewable (above), so the step carries its own
-   test: the check below, run before and after.
+**Step 2, policy.** Once step 1 holds across a deploy, the `Server` with its
+routes (the probes, the scrape, the callers), the authorizations by
+ServiceAccount and Traefik's. A would-be denial is not previewable (above),
+so the step carries its own test: the check below, run before and after.
 
 **Identity is the ServiceAccount.** The API and the broker used to share
 `default`; each has its own now (`cauce-api`, `cauce-identity-broker`), and
@@ -511,9 +515,10 @@ so the Deployments' probes need no rule. The Jobs listen on nothing.
 | `cauce-identity-broker` 8081 | `cauce-api`'s ServiceAccount |
 | every proxy's admin port | the pod network, which the NetworkPolicy `mesh-admin-from-prometheus` narrows to Prometheus's pods |
 
-Zitadel's pod has no proxy, so none of this applies to it: its port, the
-probes and Prometheus's scrape are as before, under the NetworkPolicies of
-`zitadel/network-policy.yaml`.
+Zitadel's pod has a proxy but no `Server` yet (Mesh, step 1), so its default
+policy, `all-unauthenticated`, applies and none of this does: its port, the
+probes and Prometheus's scrape admit every caller, under the NetworkPolicies
+of `zitadel/network-policy.yaml`.
 
 **NetworkPolicies.** A meshed client connects to a meshed server on the
 server's proxy, TCP 4143, so `staging/mesh/network-policy.yaml` opens that
