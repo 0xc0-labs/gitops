@@ -104,7 +104,7 @@ true.
 
 | Wave | What |
 |---|---|
-| 0 | the namespace, the Secrets, the policies |
+| 0 | the namespace, the Secrets, the policies, the mesh's NetworkPolicies and authorizations (Mesh) |
 | 1 | the migration hook (from `cauce-api`) |
 | 2 | the Deployment `cauce-api` (production) |
 | 3 | the Deployment `cauce-web` (production) |

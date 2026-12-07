@@ -180,6 +180,12 @@ below. A namespace that denies by default admits:
   TCP 4143, the proxy's inbound port, when a client reaches a server over
   mutual TLS.
 
+A namespace with default-deny egress whose sync hooks run before wave 0 needs
+these policies, the control plane's egress above all, at a wave no later than
+its first hook. Otherwise the hook's proxy never gets its identity and the
+sync waits forever (Matchmark, 0xc0-labs/gitops#1004). `cauce-staging` has them
+in wave 0, before its first hook, the migration at wave 1.
+
 Two things a namespace may add: `config.linkerd.io/default-inbound-policy:
 deny` on its Namespace, with a `Server` for each port that must answer and an
 `AuthorizationPolicy` by ServiceAccount (Linkerd's own probes keep passing
