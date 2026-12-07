@@ -11,6 +11,4 @@ metadata:
     vault.0xc0.cc/apps: "true"
   # No pruning: deleting it deletes everything in it.
   annotations:
-    # Linkerd's proxy, in every pod: platform/linkerd/README.md, Meshed namespaces.
-    linkerd.io/inject: enabled
     argocd.argoproj.io/sync-options: Prune=false

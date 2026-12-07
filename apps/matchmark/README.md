@@ -595,7 +595,7 @@ runner and the Claude Agent SDK with its Claude Code binary, and `bwrap`.
   starts it. `MATCHMARK_SANDBOX_IMAGE_PULL_SECRET` is `ghcr-pull-vault`: the
   pull Secret of the sandboxes' namespace, which the worker names in the pods
   it creates (`apps/matchmark-sandboxes`, README.md, The image pull Secret).
-- **Proof**: `runner-proof-<APP_VERSION>-r4`, a plain Job in wave 2, one per
+- **Proof**: `runner-proof-<APP_VERSION>-r3`, a plain Job in wave 2, one per
   deployed version like `gateway-proof` (a release moves the pin, a Job is
   immutable, so each release is a new Job and the previous one is pruned), not
   run again by a sync. It runs in `matchmark`, which can pull the image,
@@ -644,7 +644,7 @@ the Job fails, and its line says how.
 | `sandbox deleted and none left` | the Sandbox is deleted and reads as gone |
 
 ```sh
-kubectl -n matchmark logs job/runner-proof-<version>-r4    # each line "ok", then "all checks ok"
+kubectl -n matchmark logs job/runner-proof-<version>-r3    # each line "ok", then "all checks ok"
 kubectl -n matchmark logs job/runner-sandbox-proof-<version>-r2    # each step "ok", then "all steps ok"
 kubectl -n matchmark get pod -l app.kubernetes.io/name=matchmark-factory-worker -o yaml | grep -A1 MATCHMARK_RUNNER_IMAGE
 ```
@@ -927,30 +927,6 @@ worker reaches it, inside the cluster, at
 kubectl -n matchmark get pod -l app.kubernetes.io/name=matchmark-intake-api  # Ready
 kubectl -n matchmark logs deploy/intake-api | grep -i connector               # serves no connector
 ```
-
-## Mesh
-
-The namespace is meshed (`linkerd.io/inject: enabled`, workspace#349): every
-pod, `matchmark-temporal`'s included, runs Linkerd's proxy as a native sidecar
-and talks to the other meshed pods over mutual TLS. What it asks of the
-policies is in `platform/linkerd/README.md`, Meshed namespaces:
-`network-policy-mesh.yaml` opens the control plane and Prometheus's scrape of
-port 4191, and each rule between meshed pods lists the proxy's port 4143 beside
-the application's. Traefik, the collector, Vault, PostgreSQL and the
-sandboxes' namespace are not meshed: their traffic is as before.
-
-- **Nothing meshed runs on `sandbox`.** The pool's taint
-  (`0xc0.cc/pool=sandbox:NoSchedule`) keeps out every pod without the
-  toleration, and `platform/admission-policies` gives each pod of this
-  namespace `nodeSelector` `apps` and rejects one that names another pool. The
-  exception is a pod that asks for the `gvisor` RuntimeClass, which that policy
-  skips: `runner-proof` is the one here, and carries `linkerd.io/inject:
-  disabled`, since the pool has no Linkerd CNI plugin and a proxy there would
-  fail its validator. Any new gVisor pod in this namespace does the same.
-- Jobs and hooks end with their main container: the proxy is a native sidecar.
-- Check after a sync: `kubectl -n matchmark get pods` shows every pod ready
-  with its proxy, and the proxies' `inbound_http_*` metrics
-  (the `Linkerd` dashboard) label the hops `tls="true"`.
 
 ## Checking
 

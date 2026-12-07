@@ -77,8 +77,6 @@ spec:
       ports:
         - protocol: TCP
           port: 9978
-        - protocol: TCP
-          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -99,8 +97,6 @@ spec:
       ports:
         - protocol: TCP
           port: 9978
-        - protocol: TCP
-          port: 4143
 ---
 # The proxy's access log and traces, over OTLP gRPC.
 apiVersion: networking.k8s.io/v1
@@ -215,8 +211,6 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
-        - protocol: TCP
-          port: 4143
 ---
 # The controller and the proxy fetch the API's JWKS.
 apiVersion: networking.k8s.io/v1
@@ -238,8 +232,6 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
-        - protocol: TCP
-          port: 4143
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -260,8 +252,6 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
-        - protocol: TCP
-          port: 4143
 ---
 # Vault's API: the API signs and reads its key's public half with its own
 # identity.

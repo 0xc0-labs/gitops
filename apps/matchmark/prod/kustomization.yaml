@@ -25,7 +25,6 @@ resources:
   - namespace.yaml
   - gateway.yaml
   - network-policy.yaml
-  - network-policy-mesh.yaml
   - vault-secrets.yaml
   - rustfs.yaml
   - api.yaml
@@ -119,7 +118,7 @@ replacements:
   # it finds the Job by the name the next entry replaces.
   - source:
       kind: Job
-      name: runner-proof-version-r4
+      name: runner-proof-version-r3
       fieldPath: spec.template.spec.initContainers.[name=runner].image
     targets:
       - select:
@@ -155,7 +154,7 @@ replacements:
           index: 3
       - select:
           kind: Job
-          name: runner-proof-version-r4
+          name: runner-proof-version-r3
         fieldPaths:
           - metadata.name
         options:
