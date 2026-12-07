@@ -1,6 +1,6 @@
-# Has VSO read the identity credentials again before the API starts
-# (../../README.md, Sign-in). The VaultStaticSecret `cauce-identity-provider`
-# refreshes every hour and nothing tells it that the setup Job (wave 8) has
+# Has VSO read the identity credentials again before the API and the broker
+# start (../../README.md, Sign-in). The VaultStaticSecrets
+# `cauce-identity-provider` and `cauce-identity-broker` refresh every hour and nothing tells it that the setup Job (wave 8) has
 # just stored new credentials, so a Deployment applied right after a run that
 # issued them started with the copy from before.
 #
@@ -30,7 +30,7 @@ metadata:
 rules:
   - apiGroups: [secrets.hashicorp.com]
     resources: [vaultstaticsecrets]
-    resourceNames: [cauce-identity-provider]
+    resourceNames: [cauce-identity-provider, cauce-identity-broker]
     verbs: [get, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -55,7 +55,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "9"
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: 180
+  activeDeadlineSeconds: 300
   template:
     metadata:
       labels:
@@ -82,44 +82,49 @@ spec:
             - sh
             - -ec
             - |
-              vss=cauce-identity-provider
-              if ! found=$(kubectl get vaultstaticsecret "$vss" -o name 2>&1); then
-                case "$found" in
-                  *NotFound*)
-                    echo "identity.refresh.skipped: $vss does not exist yet, its first read is the fresh one"
-                    exit 0 ;;
-                esac
-                echo "$found" >&2
-                exit 1
-              fi
-              condition() {
-                kubectl get vaultstaticsecret "$vss" \
-                  -o jsonpath='{range .status.conditions[?(@.type=="SecretSynced")]}{.status} {.lastTransitionTime}{end}'
-              }
-              before=$(condition)
-              before=${before#* }
-              # The pod's name is new at each run, so the annotation always changes.
-              kubectl annotate vaultstaticsecret "$vss" --overwrite "0xc0.cc/refresh-requested=$HOSTNAME" >/dev/null
-              # Each reconcile writes the `SecretSynced` condition with its own
-              # time, and writes it after the Secret: a True one whose time is
-              # not the one read before the request is a read that began after
-              # the setup stored. The times come from the operator's clock, so
-              # they are compared only with each other, never with this pod's.
-              seen=$before
-              for _ in $(seq 1 60); do
-                synced=$(condition)
-                seen=${synced#* }
-                case "$synced" in
-                  "True "*)
-                    if [ "$seen" != "$before" ]; then
-                      echo "identity.refresh.done: $vss was read again at $seen, after $before"
-                      exit 0
-                    fi ;;
-                esac
-                sleep 2
+              for vss in cauce-identity-provider cauce-identity-broker; do
+                if ! found=$(kubectl get vaultstaticsecret "$vss" -o name 2>&1); then
+                  case "$found" in
+                    *NotFound*)
+                      echo "identity.refresh.skipped: $vss does not exist yet, its first read is the fresh one"
+                      continue ;;
+                  esac
+                  echo "$found" >&2
+                  exit 1
+                fi
+                condition() {
+                  kubectl get vaultstaticsecret "$vss" \
+                    -o jsonpath='{range .status.conditions[?(@.type=="SecretSynced")]}{.status} {.lastTransitionTime}{end}'
+                }
+                before=$(condition)
+                before=${before#* }
+                # The pod's name is new at each run, so the annotation always changes.
+                kubectl annotate vaultstaticsecret "$vss" --overwrite "0xc0.cc/refresh-requested=$HOSTNAME" >/dev/null
+                # Each reconcile writes the `SecretSynced` condition with its own
+                # time, and writes it after the Secret: a True one whose time is
+                # not the one read before the request is a read that began after
+                # the setup stored. The times come from the operator's clock, so
+                # they are compared only with each other, never with this pod's.
+                seen=$before
+                done_=
+                for _ in $(seq 1 60); do
+                  synced=$(condition)
+                  seen=${synced#* }
+                  case "$synced" in
+                    "True "*)
+                      if [ "$seen" != "$before" ]; then
+                        echo "identity.refresh.done: $vss was read again at $seen, after $before"
+                        done_=1
+                        break
+                      fi ;;
+                  esac
+                  sleep 2
+                done
+                if [ -z "$done_" ]; then
+                  echo "identity.refresh.timeout: $vss was not read again within two minutes: waited for a SecretSynced time other than \"$before\", last seen \"$seen\"" >&2
+                  exit 1
+                fi
               done
-              echo "identity.refresh.timeout: $vss was not read again within two minutes: waited for a SecretSynced time other than \"$before\", last seen \"$seen\"" >&2
-              exit 1
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 256Mi}
