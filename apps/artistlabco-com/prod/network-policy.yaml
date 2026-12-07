@@ -21,3 +21,6 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+        # Mautic's proxy, which the CMS's reaches over mTLS.
+        - protocol: TCP
+          port: 4143
