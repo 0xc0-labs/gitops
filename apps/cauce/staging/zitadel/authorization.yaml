@@ -1,0 +1,133 @@
+# Who may call Zitadel, by the ServiceAccount a caller's proxy certificate
+# carries (../../README.md, Mesh: step 2 of the provider's two). The
+# Namespace's default is `deny`, and the pod's own annotation
+# (`all-unauthenticated`, `../kustomization.yaml`) stops applying once a
+# `Server` selects its port.
+#
+# The `Server` has custom routes, so Linkerd synthesises no probe route for
+# it (policy-controller, `http_routes`): the probes, the scrape and the
+# callers are each a route below, and a request that matches none is refused.
+#
+# Waves: everything the `Server` points at exists at wave 0 and the `Server`
+# at wave 1, so there is no moment in which it admits nobody. The provider's
+# pod is in the sync at wave 7, and the callers' Jobs after it.
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: zitadel-callers
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  identityRefs:
+    - {kind: ServiceAccount, name: cauce-api}
+    - {kind: ServiceAccount, name: cauce-identity-broker}
+    - {kind: ServiceAccount, name: identity-setup}
+    # The console's route and the OIDC pages (`routes.yaml`).
+    - {kind: ServiceAccount, name: traefik, namespace: traefik}
+---
+# The kubelet's probes come from the node: its address in `platform`, or the
+# pod network's gateway on it. The probe routes answer `/debug/healthz` and
+# `/debug/ready` alone, which say nothing a stranger can use.
+apiVersion: policy.linkerd.io/v1alpha1
+kind: NetworkAuthentication
+metadata:
+  name: kubelet
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  networks:
+    - cidr: 10.10.4.0/24
+    - cidr: 10.42.0.0/16
+---
+# The scrape is Prometheus's, which is not meshed: it has no identity, so
+# `/debug/metrics` admits the pod network (`pod-network`, `../mesh/authorization.yaml`) and the NetworkPolicy
+# `zitadel-ingress` narrows it. A meshed pod in the namespace can read the
+# metrics, and nothing else.
+apiVersion: policy.linkerd.io/v1beta3
+kind: HTTPRoute
+metadata:
+  name: zitadel-probes
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  parentRefs:
+    - {group: policy.linkerd.io, kind: Server, name: zitadel}
+  rules:
+    - matches:
+        - path: {type: Exact, value: /debug/healthz}
+        - path: {type: Exact, value: /debug/ready}
+---
+apiVersion: policy.linkerd.io/v1beta3
+kind: HTTPRoute
+metadata:
+  name: zitadel-metrics
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  parentRefs:
+    - {group: policy.linkerd.io, kind: Server, name: zitadel}
+  rules:
+    - matches:
+        - path: {type: Exact, value: /debug/metrics}
+---
+# Every other path, for the callers alone.
+apiVersion: policy.linkerd.io/v1beta3
+kind: HTTPRoute
+metadata:
+  name: zitadel-api
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  parentRefs:
+    - {group: policy.linkerd.io, kind: Server, name: zitadel}
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: zitadel-probes-from-kubelet
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  targetRef: {group: policy.linkerd.io, kind: HTTPRoute, name: zitadel-probes}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: NetworkAuthentication, name: kubelet}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: zitadel-metrics-from-prometheus
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  targetRef: {group: policy.linkerd.io, kind: HTTPRoute, name: zitadel-metrics}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: NetworkAuthentication, name: pod-network}
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: zitadel-api-from-callers
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  targetRef: {group: policy.linkerd.io, kind: HTTPRoute, name: zitadel-api}
+  requiredAuthenticationRefs:
+    - {group: policy.linkerd.io, kind: MeshTLSAuthentication, name: zitadel-callers}
+---
+# The container's port is named `http2-server` by the chart. The protocol is
+# left to detection: the callers speak h2c and the kubelet HTTP/1.1.
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: zitadel
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: zitadel
+      app.kubernetes.io/component: start
+  port: http2-server

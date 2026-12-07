@@ -211,6 +211,11 @@ incident teaches, whatever it was:
   authorizations come from the `AuthorizationPolicy`s that target that route
   alone, so a `Server` with routes denies in audit mode too. It previews only
   a port with no `Server`, or a `Server`'s own policies.
+- A `Server` with routes gets **no probe route** from Linkerd (only one
+  without routes does: `http_routes` in the policy controller's index): the
+  probe paths are a route of their own, authorized for the kubelet's networks,
+  or the pod's probes are refused and it restarts. An unmeshed scraper has no
+  identity either, so its path is a route authorized by network.
 - While a server is out of the mesh, a meshed caller that must not change
   skips the proxy for its port (`config.linkerd.io/skip-outbound-ports`): its
   bytes are what they were.
