@@ -50,8 +50,9 @@ admin there.
 ## Mesh
 
 The namespace is meshed (`linkerd.io/inject: enabled`, workspace#349): every
-pod runs Linkerd's proxy as a native sidecar, and its calls to Matchmark's API
-and the other way round go over mutual TLS. `network-policy-mesh.yaml` opens the
+pod runs Linkerd's proxy as a native sidecar, and traffic between meshed pods
+goes over mutual TLS (calls to and from `matchmark` once that namespace is
+meshed too). `network-policy-mesh.yaml` opens the
 control plane and Prometheus's scrape of the proxies' port 4191; the two rules
 that cross to `matchmark` list the proxy's port 4143 beside 8000
 (`platform/linkerd/README.md`, Meshed namespaces); inside the namespace
