@@ -16,7 +16,23 @@ resources:
   - httproute.yaml
   # The staging's own Zitadel, with a pin of its own (../README.md, Identity).
   - zitadel
+  # What the mesh admits (../README.md, Mesh).
+  - mesh
 patches:
+  # The namespace's annotation reaches pods created after it; this one puts
+  # a new template on the Deployments that would not otherwise roll (the
+  # front, Zitadel), so every pod has its proxy after the sync.
+  - target: {kind: Deployment}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: unused
+      spec:
+        template:
+          metadata:
+            annotations:
+              linkerd.io/inject: enabled
   # Keeps the instance out of search results; the application already
   # refuses to be indexed (../README.md, Headers).
   - patch: |-

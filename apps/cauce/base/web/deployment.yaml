@@ -2,6 +2,9 @@ apiVersion: v1
 kind: Service
 metadata:
   name: cauce-web
+  annotations:
+    # As cauce-api's (staging/mesh).
+    traefik.io/service.nativelb: "true"
 spec:
   selector:
     app.kubernetes.io/name: cauce-web

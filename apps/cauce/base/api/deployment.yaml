@@ -1,7 +1,19 @@
+# The API's identity in the mesh: the broker admits this ServiceAccount alone
+# (staging/mesh), so the API does not share `default` with the migration.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cauce-api
+automountServiceAccountToken: false
+---
 apiVersion: v1
 kind: Service
 metadata:
   name: cauce-api
+  annotations:
+    # Traefik connects to the Service's address, not to a pod's, so its proxy
+    # can discover the endpoints and encrypt the hop (staging/mesh).
+    traefik.io/service.nativelb: "true"
 spec:
   selector:
     app.kubernetes.io/name: cauce-api
@@ -35,6 +47,7 @@ spec:
       labels:
         app.kubernetes.io/name: cauce-api
     spec:
+      serviceAccountName: cauce-api
       automountServiceAccountToken: false
       enableServiceLinks: false
       imagePullSecrets:

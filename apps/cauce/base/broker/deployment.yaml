@@ -1,3 +1,11 @@
+# The broker's identity in the mesh, and the one Zitadel admits besides the
+# API's (staging/mesh).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cauce-identity-broker
+automountServiceAccountToken: false
+---
 apiVersion: v1
 kind: Service
 metadata:
@@ -32,6 +40,7 @@ spec:
       labels:
         app.kubernetes.io/name: cauce-identity-broker
     spec:
+      serviceAccountName: cauce-identity-broker
       automountServiceAccountToken: false
       enableServiceLinks: false
       imagePullSecrets:
