@@ -10,6 +10,9 @@ resources:
   - namespace.yaml
   - ../base
   - ../base/web
+  # Holds the login client's key in the API's place (../README.md, Identity
+  # broker).
+  - ../base/broker
   - httproute.yaml
   # The staging's own Zitadel, with a pin of its own (../README.md, Identity).
   - zitadel
@@ -31,6 +34,10 @@ patches:
   # only `IDP_ISSUER`, whose presence (never its value) makes its login draw
   # the application's own sign-in pages.
   #
+  # The API reaches the login client through the broker and holds no login key:
+  # `IDP_BROKER_URL`, with `IDP_LOGIN_USER_ID` in the Secret above. The broker
+  # is wave 10 as well.
+  #
   # Where Zitadel is, the two Deployments come after it and after the setup
   # Job (wave 8) that stores the credentials the API reads, and after the
   # `VaultStaticSecret` that makes the Secret of them and the Job that has VSO
@@ -44,6 +51,11 @@ patches:
         value:
           secretRef:
             name: cauce-identity-provider-vault
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: IDP_BROKER_URL
+          value: http://cauce-identity-broker:8081
       - op: replace
         path: /metadata/annotations/argocd.argoproj.io~1sync-wave
         value: "10"
@@ -107,7 +119,14 @@ replacements:
         fieldPaths:
           - spec.template.spec.initContainers.[name=issue].env.[name=IDP_APP_ORIGIN].value
         options: {delimiter: /, index: 2}
-      - select: {kind: VaultStaticSecret, name: cauce-identity-provider}
+      - select:
+          kind: VaultStaticSecret
+          name: cauce-identity-provider
+        fieldPaths: [spec.destination.transformation.templates.IDP_ISSUER.text]
+        options: {delimiter: /, index: 2}
+      - select:
+          kind: VaultStaticSecret
+          name: cauce-identity-broker
         fieldPaths: [spec.destination.transformation.templates.IDP_ISSUER.text]
         options: {delimiter: /, index: 2}
       - select: {kind: Deployment, name: cauce-web}

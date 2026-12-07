@@ -37,6 +37,7 @@ the Deployment it runs, which a plain resource directory cannot reach.
 | `base/single` | the single piece: Deployment and Service `cauce`, the migration hook, their policies | `prod` |
 | `base/api` | `cauce-api`: Deployment and Service, the migration hook (from the same image), their policies | `staging` |
 | `base/web` | `cauce-web`: Deployment and Service, its policies | `staging` |
+| `base/broker` | `cauce-identity-broker`: Deployment and Service, its policies (Identity broker) | `staging` |
 
 `CAUCE_DEMO`, in the `flags` ConfigMap of each overlay (outside `release`,
 which the promoter's pin check reads), is `false` in prod, which starts with
@@ -109,8 +110,8 @@ true.
 | 3 | the Deployment `cauce-web` (production) |
 | 4 to 7 | Zitadel's own pieces (Identity, Sync order), staging |
 | 8 | the identity setup Job (Identity, Identity setup), staging |
-| 9 | the Secret of the provider's settings, `cauce-identity-provider`, and the Job that has VSO read it again, `cauce-identity-refresh` (Sign-in), staging |
-| 10 | the Deployment `cauce-api` (staging) |
+| 9 | the Secrets of the provider's settings, `cauce-identity-provider` and the broker's `cauce-identity-broker`, and the Job that has VSO read them again, `cauce-identity-refresh` (Sign-in), staging |
+| 10 | the Deployments `cauce-api` and `cauce-identity-broker` (staging) |
 | 11 | the Deployment `cauce-web` (staging) |
 
 The front never calls an API older than itself: a version's API is ready before
@@ -364,13 +365,13 @@ already reads.
 The namespace denies by default. Each piece's port 8080 is open to Traefik's
 pods alone. The single piece's pods, `cauce-api`'s and the migration's reach
 DNS, PostgreSQL's 5432 and the collector's 4318, and nothing else; in staging,
-`cauce-api` also reaches Zitadel's 8080 (Identity), and the migration does not:
-it reads no `IDP_` variable. `cauce-web`
+`cauce-api` also reaches Zitadel's 8080 (Identity) and the broker's 8081
+(Identity broker), and the migration does not: it reads no `IDP_` variable. `cauce-web`
 reaches DNS and the collector's 4318 only: not PostgreSQL, not the API. The
 policies of `platform/postgres` that name Cauce's pods admit `cauce-api` too,
 in `cauce-staging` alone, and production's own change adds it there. `cauce`
 stays in them while production runs the single piece. `staging/zitadel`'s policies
-name `cauce-api` and the identity setup Job alone. The identity setup Job's pods
+name `cauce-api`, `cauce-identity-broker` and the identity setup Job alone. The identity setup Job's pods
 (`cauce-identity-setup`) reach DNS, Zitadel's 8080, PostgreSQL's 5432, Vault's
 8200 (`platform/vault` names them) and the collector's 4318, and nothing else
 (Identity setup).
@@ -412,7 +413,7 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 | `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made |
 | `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one |
 | `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's; read by the setup Job's first step alone |
-| `credentials` | `client_id`, `client_secret`, `login_key`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` all but `panel_key` and `cauce-web` none of them; `panel_key` reaches no Deployment yet (Sign-in) |
+| `credentials` | `client_id`, `client_secret`, `login_key`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` all but `login_key` and `panel_key` (of the key it gives the id of its user), and by `cauce-identity-broker`, which gives the broker `login_key` alone; `cauce-web` gets none of them; `panel_key` reaches no Deployment yet (Sign-in, Identity broker) |
 
 Mail goes out through Resend from `cauce-staging@0xc0.cc` ("Cauce (staging)").
 The person's authenticator app shows «Cauce (staging)» beside the account:
@@ -700,12 +701,15 @@ exactly as before.
 | `IDP_INTERNAL_URL` | `http://zitadel.<namespace>.svc.cluster.local:8080`: the server makes no TLS connection, it calls the Service with the instance's host in `x-zitadel-instance-host` (From inside the cluster) | yes |
 | `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET` | `client_id`, `client_secret` | yes |
 | `IDP_PROJECT_ID` | `project_id`: the project whose roles claim is read | yes |
-| `IDP_LOGIN_KEY` | `login_key`: the login client's key, of the service user `cauce-login` | yes |
+| `IDP_LOGIN_USER_ID` | the `userId` of `login_key`'s file: the id of the service user `cauce-login`, no secret | yes |
+| `IDP_BROKER_URL` | `http://cauce-identity-broker:8081`: the broker's Service, in the Deployment's own `env` (`staging/kustomization.yaml`) | yes |
 
 The setup Job's own `IDP_ISSUER` is not this one: it is the instance's own
 address, `https://` and its domain (The instance's domain), because its
 bootstrap key's token is made for the instance. The overlay writes both from
 `external_domain`, so they move together.
+
+`cauce-api` holds no login key: the broker does (Identity broker).
 
 **`cauce-web` is given one variable of it, `IDP_ISSUER`, and none of the
 Secret.** It draws the application's own sign-in pages (`/login`,
@@ -819,6 +823,41 @@ not close it.
 Zitadel: the probes are the same. With the instance down, the application's
 pods stay ready and keep serving the sessions they hold; only a new sign-in
 fails, and that is the application's to say.
+
+### Identity broker
+
+`cauce-identity-broker` holds the login client's key (operator decision,
+2026-12-06, decision 10 of Cauce's `docs/design/identity.md`, option B): the
+key in the Internet-facing API's pod could make an owner of the provider
+(0xc0-labs/cauce#244). It is the API's image, `cauce-api`, running
+`identity-broker`, so the `images:` entry of `staging/kustomization.yaml` pins
+both and the promoter moves them together. One replica, wave 10, with a
+ClusterIP Service on 8081 and no route: nothing public, and Traefik does not
+reach it.
+
+What it reads, from the Secret `cauce-identity-broker-vault`
+(`VaultStaticSecret` `cauce-identity-broker`, the same `credentials` path):
+
+| Variable | Value |
+|---|---|
+| `IDP_LOGIN_KEY` | `login_key`: the login client's key. In this Secret alone |
+| `IDP_ISSUER`, `IDP_INSTANCE_HOST`, `IDP_INTERNAL_URL` | the same values as the API's (Sign-in); no client id, client secret or project id |
+| `BROKER_LISTEN_ADDR` | `0.0.0.0:8081`, in the Deployment |
+| `OTEL_*` | the API's, with `OTEL_SERVICE_NAME=cauce-identity-broker` |
+
+Network: ingress from `cauce-api`'s pods on 8081 alone (`base/broker`);
+egress to Zitadel's 8080 (`staging/zitadel`, which names it), the collector's
+4318 and DNS, and nothing else; Zitadel's ingress admits it.
+
+The API is given `IDP_BROKER_URL` and `IDP_LOGIN_USER_ID` and loses
+`IDP_LOGIN_KEY` in the same change: it refuses to start with both a broker and
+a key. `cauce-identity-refresh` has VSO read both Secrets again before the
+Deployments.
+
+Seen after a sync, never with a value: a sign-in works, and `IDP_LOGIN_KEY` is
+not among the API pod's variable names. The broker refuses every sign-in (503)
+if Zitadel refuses it `ListUserMemberships`: that call is proven on staging
+alone, and a sign-in answering 503 is a revert, with the broker's log line.
 
 ### The master key
 
