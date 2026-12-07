@@ -380,20 +380,6 @@ kubectl -n cauce get pod -l app.kubernetes.io/name=cauce   # Ready (prod)
 curl -i https://cauce.0xc0.cc/healthz                      # 200
 ```
 
-## Mesh
-
-Both namespaces are meshed: `linkerd.io/inject: enabled` on each Namespace
-manifest (`platform/linkerd/README.md`, Meshed namespaces). Traffic between
-meshed pods is mutual TLS: in staging, `cauce-api` to Zitadel. Traefik,
-PostgreSQL, the collector and Vault are not meshed, so those hops stay as they
-were. `base/network-policy.yaml` opens each pod to the control plane's 8080,
-8086 and 8090 and the proxy's admin port 4191 to Prometheus; `staging/zitadel`
-also opens 4143 between `cauce-api` and Zitadel. The proxy is a native
-sidecar, so the migration and the identity Jobs end with their container.
-Production's `cauce` pod carries the annotation too, so the sync that meshes the
-namespace rolls it once; staging's pods pick the proxy up with their next
-promotion, and Zitadel's with its next restart.
-
 ## Identity
 
 Staging, and only staging for now, runs its own Zitadel, the identity provider
