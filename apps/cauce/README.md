@@ -641,7 +641,7 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 | `masterkey` | `masterkey` | `zitadel-masterkey` (`base/zitadel/vault-secrets.yaml`): 32 characters, read at every start |
 | `database` | `password` | `zitadel-database`, and `platform/postgres` for the role's password; Zitadel restarts when it changes |
 | `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made |
-| `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one |
+| `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one, and by `cauce-api` (`CAUCE_SMTP_PASSWORD`), which sends its own mail with it; a new key restarts `cauce-api` (`rolloutRestartTargets`, patched in `staging/zitadel`), and the egress to TCP 587 is `cauce-api-smtp-egress` |
 | `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's; read by the setup Job's first step alone |
 | `credentials` | `client_id`, `client_secret`, `login_key`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` all but `login_key` and `panel_key` (of the key it gives the id of its user), and by `cauce-identity-broker`, which gives the broker `login_key` alone; `cauce-web` gets none of them; `panel_key` reaches no Deployment yet (Sign-in, Identity broker) |
 

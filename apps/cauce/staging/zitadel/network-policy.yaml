@@ -58,3 +58,36 @@ spec:
           port: 8080
         - protocol: TCP
           port: 4143
+---
+# `cauce-api` sends its own mail through the same provider as Zitadel
+# (`base/zitadel/network-policy.yaml`, `zitadel-smtp-egress`): any public
+# address, on the submission port alone. The broker and the front get none.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cauce-api-smtp-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cauce-api
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+              - 0.0.0.0/8
+              - 192.0.0.0/24
+              - 198.18.0.0/15
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+      ports:
+        - protocol: TCP
+          port: 587

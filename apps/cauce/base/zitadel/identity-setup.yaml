@@ -90,11 +90,20 @@ spec:
                   name: zitadel-administrator-vault
                   key: email
             - name: IDP_SMTP_HOST
-              value: smtp.resend.com:587
+              valueFrom:
+                configMapKeyRef:
+                  name: zitadel-instance
+                  key: smtp_host
             - name: IDP_SMTP_TLS
-              value: "true"
+              valueFrom:
+                configMapKeyRef:
+                  name: zitadel-instance
+                  key: smtp_tls
             - name: IDP_SMTP_USER
-              value: resend
+              valueFrom:
+                configMapKeyRef:
+                  name: zitadel-instance
+                  key: smtp_user
             - name: IDP_SMTP_PASSWORD
               valueFrom:
                 secretKeyRef:

@@ -30,6 +30,15 @@ patches:
             secretKeyRef:
               name: cauce-orchestrator-vault
               key: member_password
+  # `cauce-api` sends mail with the key too: a new one restarts it, as the
+  # credentials do (`../../base/zitadel/vault-secrets.yaml`).
+  - target: {kind: VaultStaticSecret, name: zitadel-smtp}
+    patch: |-
+      - op: add
+        path: /spec/rolloutRestartTargets
+        value:
+          - kind: Deployment
+            name: cauce-api
 configMapGenerator:
   - name: zitadel-instance
     literals:
@@ -37,6 +46,11 @@ configMapGenerator:
       # WARP-only zone, never published (../../README.md, Identity).
       - external_domain=cauce-id-staging.int.0xc0.cc
       - database=cauce-id-staging
+      # The mail provider's settings, read by the setup Job and by `cauce-api`
+      # (`../kustomization.yaml`), which sends its own mail with the same key.
+      - smtp_host=smtp.resend.com:587
+      - smtp_tls=true
+      - smtp_user=resend
       - smtp_from=cauce-staging@0xc0.cc
       - smtp_from_name=Cauce (staging)
       # What the person's authenticator app shows beside the account.
