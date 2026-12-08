@@ -131,12 +131,14 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
+          # The demo's seed holds 36 months of operations (cauce#431) and 128Mi
+          # killed it (OOMKilled, 137), until cauce#440 bounds it (gitops#1086).
           resources:
             requests:
               cpu: 50m
-              memory: 64Mi
+              memory: 256Mi
             limits:
-              memory: 128Mi
+              memory: 1Gi
           volumeMounts:
             - name: tmp
               mountPath: /tmp
