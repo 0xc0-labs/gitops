@@ -643,7 +643,7 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 |---|---|---|
 | `masterkey` | `masterkey` | `zitadel-masterkey` (`base/zitadel/vault-secrets.yaml`): 32 characters, read at every start |
 | `database` | `password` | `zitadel-database`, and `platform/postgres` for the role's password; Zitadel restarts when it changes |
-| `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made; the `email` is not the `administrator`'s: Cauce asks the whole instance who holds an address, so one the owner holds can be neither invited nor taken by a person (0xc0-labs/cauce#518) |
+| `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made; the `email` must not be the `administrator`'s: Cauce asks the whole instance who holds an address, so one the owner holds can be neither invited nor taken by a person (0xc0-labs/cauce#518) |
 | `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one, and by `cauce-api` (`CAUCE_SMTP_PASSWORD`), which sends its own mail with it; a new key restarts `cauce-api` (`rolloutRestartTargets`, patched in `staging/zitadel`), and the egress to TCP 587 is `cauce-api-smtp-egress` |
 | `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's; read by the setup Job's first step alone |
 | `credentials` | `client_id`, `client_secret`, `login_key`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` all but `login_key` and `panel_key` (of the key it gives the id of its user), and by `cauce-identity-broker`, which gives the broker `login_key` alone; `cauce-web` gets none of them; `panel_key` reaches no Deployment yet (Sign-in, Identity broker) |
@@ -1197,22 +1197,24 @@ the broker).
 - An authenticator app, a TOTP, does not depend on the name, so it is the one to
   register.
 
-As of 2026-12-09 the owner holds a device, registered again under the current
-name, and no authenticator app.
+As of 2026-12-09 the owner holds a WebAuthn credential kept in a password
+manager, registered under the current name, and no authenticator app: it stops
+working if the name moves again.
 
 **Removing the owner's second factor**, when it is lost or stops working. It is
 a procedure the operator decides each time, not a step of the setup. Only the
 bootstrap machine key can do it: the Secret `iam-admin`, key `iam-admin.json`,
 which the setup Job alone mounts (Identity setup, *Who holds what*), and which is
-not in Vault, so nothing run from the operator's machine holds it. The key never
-leaves the cluster in a file and is never printed. No script is kept here: these
+not in Vault. No script is kept here: these
 are the calls, as `cauce identity-setup` makes them.
 
 1. Reach the instance's Service, HTTP/2 without TLS, through a port-forward
    (`kubectl -n cauce-staging port-forward svc/zitadel 8080:8080`). Every
    request carries `x-zitadel-instance-host: cauce-id-staging.int.0xc0.cc`, the
    instance's domain.
-2. Get a token with the key's JWT assertion: audience
+2. Get a token with the key's JWT assertion, the key read from the Secret with
+   `kubectl` straight into the process that signs it, never written to a file
+   and never printed: audience
    `https://cauce-id-staging.int.0xc0.cc`, scope
    `openid urn:zitadel:iam:org:project:id:zitadel:aud`.
 3. See what the owner holds: `ListAuthenticationMethodTypes` and
