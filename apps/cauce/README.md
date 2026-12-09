@@ -631,7 +631,7 @@ built.
 |---|---|
 | Public address | none: the instance is not on the Internet (operator decision, 2026-12-05) |
 | Its domain | `cauce-id-staging.int.0xc0.cc`, its `ExternalDomain`: a name of the WARP-only zone (The instance's domain) |
-| Console | `https://cauce-id-staging.int.0xc0.cc/ui/console`, over WARP only, as `owner` (The console) |
+| Console | `https://cauce-id-staging.int.0xc0.cc/ui/console`, over WARP only, as `owner@cauce.cauce-id-staging.0xc0.cc`, the operator alone (The console) |
 | From `cauce-api` | `http://zitadel.cauce-staging.svc.cluster.local:8080`, with `x-zitadel-instance-host: cauce-id-staging.int.0xc0.cc` and `x-zitadel-public-host: cauce-staging.0xc0.cc`, Cauce's origin, its issuer (From inside the cluster) |
 | From the identity setup Job | the same Service, with `Host: cauce-id-staging.int.0xc0.cc`, the authority of its own `IDP_ISSUER` |
 | Database | `cauce-id-staging`, its role of the same name, on the shared PostgreSQL |
@@ -643,7 +643,7 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 |---|---|---|
 | `masterkey` | `masterkey` | `zitadel-masterkey` (`base/zitadel/vault-secrets.yaml`): 32 characters, read at every start |
 | `database` | `password` | `zitadel-database`, and `platform/postgres` for the role's password; Zitadel restarts when it changes |
-| `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made |
+| `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made; the `email` is not the `administrator`'s: Cauce asks the whole instance who holds an address, so one the owner holds can be neither invited nor taken by a person (0xc0-labs/cauce#518) |
 | `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one, and by `cauce-api` (`CAUCE_SMTP_PASSWORD`), which sends its own mail with it; a new key restarts `cauce-api` (`rolloutRestartTargets`, patched in `staging/zitadel`), and the egress to TCP 587 is `cauce-api-smtp-egress` |
 | `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's; read by the setup Job's first step alone |
 | `credentials` | `client_id`, `client_secret`, `login_key`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` all but `login_key` and `panel_key` (of the key it gives the id of its user), and by `cauce-identity-broker`, which gives the broker `login_key` alone; `cauce-web` gets none of them; `panel_key` reaches no Deployment yet (Sign-in, Identity broker) |
@@ -1163,11 +1163,74 @@ its name and the first `ExternalDomain`), a stored value and not a DNS name.
 ### The console
 
 The operator signs in to the console over WARP, at
-`https://cauce-id-staging.int.0xc0.cc/ui/console`, as `owner` with the
-password from Vault, on the login built into Zitadel's binary: the instance's
-feature `LoginV2.Required` is off, and Cauce's setup step keeps it so. Its
+`https://cauce-id-staging.int.0xc0.cc/ui/console`, as
+`owner@cauce.cauce-id-staging.0xc0.cc` with the password from Vault, on the
+login built into Zitadel's binary: the instance's feature `LoginV2.Required`
+is off, and Cauce's setup step keeps it so. The login name is the full one: the
+domain part is the organization's, made from the first `ExternalDomain` (the
+last paragraph of The instance's domain), and `owner` alone is not found. Its
 redirect URIs for this name are the ones the setup phase added when the domain
 moved (The instance's domain).
+
+**Who enters, and who does not.** Only a user of the instance's own
+organization, `cauce`: the owner. A person of Cauce, staff or a customer's,
+who tries gets «El inicio de sesión no es posible. La organización del usuario
+debe tener el acceso concedido para el proyecto» (`APP-m92d`), from the project
+check the setup keeps on the console's own project (the rule is in Cauce's
+[`docs/design/identity.md`][cauce-identity]). The built-in login also reuses
+the last account the browser signed in with, and an attempt after one with a
+person's account fails without asking for a name: the operator opens a private
+window, or chooses another account.
+
+**The owner's second factor.** What the owner holds depends on what it
+registered, and the account is not reset from Cauce: its broker refuses every
+user of the instance's own organization, the owner included, so «reset the
+second factor» does not work on it by design (Cauce's `docs/design/identity.md`,
+the broker).
+
+- A WebAuthn credential, a device or one kept in a password manager, belongs to
+  the name it was registered under. It stops working when the instance's name
+  moves: the device registered while the name was `cauce-id-staging.0xc0.cc`
+  made the built-in login fail before asking for it
+  (`Errors.User.WebAuthN.BeginLoginFailed`), and the owner could not reach the
+  console to change anything (2026-12-09, gitops#1127).
+- An authenticator app, a TOTP, does not depend on the name, so it is the one to
+  register.
+
+As of 2026-12-09 the owner holds a device, registered again under the current
+name, and no authenticator app.
+
+**Removing the owner's second factor**, when it is lost or stops working. It is
+a procedure the operator decides each time, not a step of the setup. Only the
+bootstrap machine key can do it: the Secret `iam-admin`, key `iam-admin.json`,
+which the setup Job alone mounts (Identity setup, *Who holds what*), and which is
+not in Vault, so nothing run from the operator's machine holds it. The key never
+leaves the cluster in a file and is never printed. No script is kept here: these
+are the calls, as `cauce identity-setup` makes them.
+
+1. Reach the instance's Service, HTTP/2 without TLS, through a port-forward
+   (`kubectl -n cauce-staging port-forward svc/zitadel 8080:8080`). Every
+   request carries `x-zitadel-instance-host: cauce-id-staging.int.0xc0.cc`, the
+   instance's domain.
+2. Get a token with the key's JWT assertion: audience
+   `https://cauce-id-staging.int.0xc0.cc`, scope
+   `openid urn:zitadel:iam:org:project:id:zitadel:aud`.
+3. See what the owner holds: `ListAuthenticationMethodTypes` and
+   `ListPasskeys` (`POST /zitadel.user.v2.UserService/<Method>`, a JSON body
+   `{ "userId": … }`), and v1's `POST /management/v1/users/{id}/auth_factors/_search`.
+   The user id comes from `ListUsers`.
+4. Remove each one: `RemoveU2F` (`u2fId`), `RemovePasskey` (`passkeyId`) or
+   `RemoveTOTP`, on the same service.
+
+Staging's login policy forces no second factor (`CAUCE_FORCE_MFA=false`), so
+after the removal the owner enters with the password alone and registers one
+again at the prompt. Until then the account has the password alone, on a route
+that exists over WARP only.
+
+The owner's address was changed by hand to the first administrator's with
+`+owner` (0xc0-labs/cauce#518): Vault's `identity/owner`, key `email`, is read
+once, when the instance is first made, so it no longer says what the instance
+holds.
 
 The route `zitadel-internal` (`base/zitadel/routes.yaml`, on the `internal`
 listener, no `public` annotation) answers that name with one rule, to Zitadel,
@@ -1188,6 +1251,7 @@ instance off the Internet is that its one route is on the `internal` listener,
 with a name external-dns never publishes.
 
 [zitadel-advisory]: https://osv.dev/vulnerability/GHSA-pfrf-9r5f-73f5
+[cauce-identity]: https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md
 
 ### From inside the cluster
 
