@@ -404,6 +404,9 @@ front, the API and the console, the API and the broker and the setup Job to
 Zitadel, and the API to the broker are mutual TLS. What Linkerd's proxies and
 the control plane need from a namespace is in `platform/linkerd/README.md`
 (Meshed namespaces); `staging/mesh` holds this namespace's side of it.
+The mail of the API and of Zitadel skips the proxy on port 587
+(`config.linkerd.io/skip-outbound-ports`): why, in `platform/linkerd/README.md`
+(Meshed namespaces, the server that speaks first).
 
 **Production is meshed too** (workspace#349), the single piece `cauce` and
 its migration Job, and follows the same model, so both read alike:

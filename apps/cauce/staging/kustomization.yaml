@@ -49,6 +49,27 @@ patches:
             annotations:
               linkerd.io/inject: enabled
               config.linkerd.io/default-inbound-policy: all-unauthenticated
+              # The mail server speaks first and is outside the cluster's
+              # networks, so the proxy holds each connection for its
+              # detection timeout (10 s). The port is the one of `smtp_host`
+              # in `zitadel/kustomization.yaml`: they change together
+              # (platform/linkerd/README.md, Meshed namespaces).
+              config.linkerd.io/skip-outbound-ports: "587"
+  # The API's mail goes out inside the request: see the Zitadel patch above
+  # for why its port skips the proxy.
+  - target: {kind: Deployment, name: cauce-api}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: unused
+      spec:
+        template:
+          metadata:
+            annotations:
+              # The port of `smtp_host` in `zitadel/kustomization.yaml`: the
+              # two change together.
+              config.linkerd.io/skip-outbound-ports: "587"
   # Keeps the instance out of search results; the application already
   # refuses to be indexed (../README.md, Headers).
   - patch: |-
