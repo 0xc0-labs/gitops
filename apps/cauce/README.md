@@ -646,7 +646,7 @@ secret), all in mount `apps` under `cauce-staging/identity/`:
 | `owner` | `password`, `email` | `zitadel-owner`: the break-glass owner's password and the address a password reset goes to, read once, when the instance is first made; the `email` must differ from the `administrator`'s ([why][cauce-readme]) |
 | `smtp` | `api_key` | `zitadel-smtp`: a Resend key with "Sending access" only, restricted to `0xc0.cc`; read by the setup Job's first step on every deploy, so a new key reaches the instance at the next one, and by `cauce-api` (`CAUCE_SMTP_PASSWORD`), which sends its own mail with it; a new key restarts `cauce-api` (`rolloutRestartTargets`, patched in `staging/zitadel`), and the egress to TCP 587 is `cauce-api-smtp-egress` |
 | `administrator` | `email` | `zitadel-administrator`: the first administrator's address, a person's, and never the `owner`'s: the setup stops before it makes the first administrator when another user of the instance holds it ([`IDP_FIRST_ADMINISTRATOR_EMAIL`][cauce-readme]); read by the setup Job's first step alone |
-| `credentials` | `client_id`, `client_secret`, `login_key`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` all but `login_key` and `panel_key` (of the key it gives the id of its user), and by `cauce-identity-broker`, which gives the broker `login_key` alone; `cauce-web` gets none of them; `panel_key` reaches no Deployment yet (Sign-in, Identity broker) |
+| `credentials` | `client_id`, `client_secret`, `login_key`, `panel_key`, `project_id` | written by the setup Job's second step, never by the operator; read by `cauce-identity-provider` (`base/zitadel/vault-secrets.yaml`), which gives `cauce-api` all but `login_key` (of the key it gives the id of its user), and by `cauce-identity-broker`, which gives the broker `login_key`, `panel_key` and `project_id`; `cauce-web` gets none of them (Sign-in, Identity broker) |
 
 **Orchestrator's users** (staging only, workspace#360). The setup Job keeps two
 users for the workspace's orchestrator, which drives the staging as a person
@@ -973,7 +973,7 @@ break-glass account's. Production has no instance and is not given it.
 `panel_key` reaches `cauce-api` as `IDP_PANEL_KEY`: the administration's
 people screens call the provider with `cauce-panel`'s credential (cauce's
 `docs/design/identity.md` 7.2 and 8.3; the marginal risk is stated in 4.6).
-The broker's Secret does not carry it. `cauce-web` is given nothing of this
+The broker's Secret carries it too, unread yet (Identity broker). `cauce-web` is given nothing of this
 Secret, so it never holds the client's secret nor the login key; so
 `rolloutRestartTargets` names `cauce-api` alone.
 
@@ -1094,9 +1094,17 @@ What it reads, from the Secret `cauce-identity-broker-vault`
 | Variable | Value |
 |---|---|
 | `IDP_LOGIN_KEY` | `login_key`: the login client's key. In this Secret alone |
-| `IDP_ISSUER`, `IDP_INSTANCE_HOST`, `IDP_INTERNAL_URL` | the same values as the API's (Sign-in); no client id, client secret or project id |
+| `IDP_ISSUER`, `IDP_INSTANCE_HOST`, `IDP_INTERNAL_URL` | the same values as the API's (Sign-in); no client id or client secret |
+| `IDP_PANEL_KEY` | `panel_key`: the text of `cauce-panel`'s key file, as the API's |
+| `IDP_PROJECT_ID` | `project_id`, as the API's |
 | `BROKER_LISTEN_ADDR` | `0.0.0.0:8081`, in the Deployment |
 | `OTEL_*` | the API's, with `OTEL_SERVICE_NAME=cauce-identity-broker` |
+
+The broker's current release reads neither `IDP_PANEL_KEY` nor `IDP_PROJECT_ID`:
+they wait in its Secret for the release that moves the administration behind
+the broker (0xc0-labs/cauce#548), after which `cauce-api` loses its own
+`IDP_PANEL_KEY`. Until then the API still holds it, and a change to the Secret
+restarts the broker's one replica.
 
 Network: ingress from `cauce-api`'s pods on 8081 alone (`base/broker`);
 egress to Zitadel's 8080 (`staging/zitadel`, which names it), the collector's
