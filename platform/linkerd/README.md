@@ -229,6 +229,15 @@ incident teaches, whatever it was:
   does not matter, so it appears the day a caller leaves
   `skip-outbound-ports`. Changing the `appProtocol` is for a server that does
   not serve the protocol; for one that does, the clients change.
+- **A protocol where the server speaks first, to an address outside the
+  cluster's networks, waits the proxy's 10 seconds on every connection**,
+  whatever the default opaque ports say: shown in the cluster on SMTP
+  (port 587, listed in `opaquePorts` of `linkerd-config`) from Cauce's
+  staging, where each mail's connection logged `Continuing after timeout:
+  10s` in the caller's `linkerd-proxy` and the request that sent it took
+  12 s. The caller skips the proxy for that port
+  (`config.linkerd.io/skip-outbound-ports`); the mail server's addresses are
+  public, outside `LINKERD2_PROXY_DESTINATION_PROFILE_NETWORKS`.
 - A would-be refusal reads from the receiving proxy's
   `inbound_http_authz_deny_total` and `inbound_http_route_not_found_total`
   (requests), `inbound_tcp_authz_deny_total` (connections); a request let in
