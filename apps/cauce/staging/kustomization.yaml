@@ -178,18 +178,18 @@ images:
   # Nothing runs from it here: the release still carries it, for production
   # (workspace#337).
   - name: ghcr.io/0xc0-labs/cauce
-    newTag: v0.37.0-rc.170
-    digest: sha256:6eddc9444b2f205f416d6712b9999b089fb7617b39f7789ebd0e7c9aab639154
+    newTag: v0.37.0-rc.171
+    digest: sha256:56238736e741e13359361b0169a7804f0b1792d965c236528ecde6918ec7e025
   - name: ghcr.io/0xc0-labs/cauce-api
-    newTag: v0.37.0-rc.170
-    digest: sha256:977c69e7ccb521bcc06de4537b0c50b2e0d88ff71a3591405c4ddf1128314e45
+    newTag: v0.37.0-rc.171
+    digest: sha256:08456e7da30b667743437d8177c8929cb90b5b0311e4b0d663049038c83d344b
   - name: ghcr.io/0xc0-labs/cauce-web
-    newTag: v0.37.0-rc.170
-    digest: sha256:44cff466e625ae387d301331b438e7aa8851b49b7d1617a2c177dab56373097e
+    newTag: v0.37.0-rc.171
+    digest: sha256:50652d3d0a45ab5969930bfe486324dabb064512e58930f35e6d8f87c866f242
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=v0.37.0-rc.170
+      - APP_VERSION=v0.37.0-rc.171
       - APP_ENVIRONMENT=staging
   # Outside `release`: the promoter's pin check reads that one alone.
   - name: flags
