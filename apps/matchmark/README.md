@@ -576,7 +576,11 @@ starts, with the service token, the run of the pull requests 21 and 22 of
 `playground`, tenant `default`): `POST` on
 `/v1/apps/factory/projects/playground/repos/playground/pull-requests/<n>/run`,
 then a `GET` on the same path every 15 s until the run is no longer `running`,
-45 minutes at most for each. It was the first `OutsideChangeWorkflow` on the
+45 minutes at most for each; a `GET` that cannot connect or answers 5xx is
+tried again at the next 15 s, since the API can roll during a release. It runs
+on `worker-proof-9`'s pinned Python image with the standard library alone: on
+the API's image, whose pin each release moves, a release would change the
+template of this Job, which is immutable, and fail the sync. It was the first `OutsideChangeWorkflow` on the
 cluster, with the App's own token (0xc0-labs/workspace#378). It runs once
 (`backoffLimit: 0`) and is numbered by hand: the pull requests do not stay
 open, so a second proof is a new Job, `outside-proof-2`. Its log is the
