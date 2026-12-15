@@ -570,7 +570,7 @@ mm start analyst --idea "…"                                                   
 
 ### The outside proof
 
-`outside-proof.yaml`, `outside-proof/proof.py`. The Job `outside-proof-3`
+`outside-proof.yaml`, `outside-proof/proof.py`. The Job `outside-proof-4`
 starts, with the service token, the run of the pull requests 21 and 22 of
 `0xc0-labs/matchmark-playground` (app `factory`, project and repo
 `playground`, tenant `default`), and reads each while it follows its pull
@@ -612,7 +612,7 @@ read` for each, then `#<n>: ok, following, …` with the head and its
 conclusion, or a `FAILED #<n>: …` line, for each.
 
 ```sh
-kubectl -n matchmark logs job/outside-proof-3
+kubectl -n matchmark logs job/outside-proof-4
 ```
 
 `outside-proof-3` starts the same two runs again, on `v0.67.0`, once the two
@@ -624,6 +624,14 @@ that asks the Git host what is left of the installation's allowance
 (0xc0-labs/matchmark#364). The Job cannot show everything: whether a timeout
 is set is not in the API's document, and the allowance is read in the
 worker's log.
+
+`outside-proof-4` starts nothing new: the two runs `outside-proof-3` started
+are still going, so each `POST` answers 200. Each `GET` asks the run its
+state, which has the worker of the new version replay a history written by
+the version before, and `started_at` in each answer is the start of 2026-12-15
+08:29 UTC, hours before, so nothing cut them at two. A `state_unavailable`
+that lasts the script's two minutes fails the Job, and would mean the runs no
+longer replay.
 
 `outside-proof-1` (#1175), which waited for each run to end `completed`, was
 taken out with `outside-proof-2` (#1180): since v0.65.0 a run follows its pull request after its

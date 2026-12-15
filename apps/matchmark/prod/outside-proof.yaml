@@ -10,7 +10,7 @@ kind: Job
 metadata:
   # Numbered by hand, never renamed with APP_VERSION as the per-version proofs
   # are: it runs once. Another proof is a new number, and a new Job.
-  name: outside-proof-3
+  name: outside-proof-4
   namespace: matchmark
   annotations:
     # The last wave: a Job of up to an hour in an earlier one would hold the
