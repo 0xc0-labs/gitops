@@ -570,7 +570,7 @@ mm start analyst --idea "…"                                                   
 
 ### The outside proof
 
-`outside-proof.yaml`, `outside-proof/proof.py`. The Job `outside-proof-2`
+`outside-proof.yaml`, `outside-proof/proof.py`. The Job `outside-proof-3`
 starts, with the service token, the run of the pull requests 21 and 22 of
 `0xc0-labs/matchmark-playground` (app `factory`, project and repo
 `playground`, tenant `default`), and reads each while it follows its pull
@@ -598,8 +598,8 @@ It ends 0 only when, at the second read, both runs are `running` at the step
 `following`, with a `state` whose `failed_looks` is 0 and whose `conclusion` is
 not null. Which conclusion is not asserted (expected: 21 `success`, 22
 `action_required`), and the runs are not stopped: they go on following until
-the API's two-hour cut ends them as `timed_out`, and a later Job or a person
-starts them again. A 404 on the `POST` means the catalog on the cluster does
+the API's cut ends them (two hours on v0.66.0, none since v0.67.0), and a later
+Job or a person starts them again. A 404 on the `POST` means the catalog on the cluster does
 not list the repo or the app has no definitions: the operator's publish.
 
 It runs on `worker-proof-9`'s pinned Python image with the standard library
@@ -612,11 +612,21 @@ read` for each, then `#<n>: ok, following, …` with the head and its
 conclusion, or a `FAILED #<n>: …` line, for each.
 
 ```sh
-kubectl -n matchmark logs job/outside-proof-2
+kubectl -n matchmark logs job/outside-proof-3
 ```
 
+`outside-proof-3` starts the same two runs again, on `v0.67.0`, once the two
+that `outside-proof-2` started have ended: a `POST` on a pull request whose run
+ended starts a new one, and on one still going starts nothing. What the second
+did not show: the API of that version starts a run with no execution timeout,
+so nothing cuts them at two hours, and the first judgment of each is the first
+that asks the Git host what is left of the installation's allowance
+(0xc0-labs/matchmark#364). The Job cannot show everything: whether a timeout
+is set is not in the API's document, and the allowance is read in the
+worker's log.
+
 `outside-proof-1` (#1175), which waited for each run to end `completed`, was
-taken out with it: since v0.65.0 a run follows its pull request after its
+taken out with `outside-proof-2` (#1180): since v0.65.0 a run follows its pull request after its
 first pass and does not end while it is open, so created again it would wait
 45 minutes for each for an end that does not come.
 
