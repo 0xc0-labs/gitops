@@ -68,6 +68,11 @@ spec:
               value: http://api.matchmark.svc.cluster.local
             - name: MATCHMARK_GATEWAY_URL
               value: http://gateway.matchmark.svc.cluster.local:8080
+            # The application the poll of pull requests from outside starts
+            # runs for (README.md, The factory worker). Taking it out pauses
+            # the poll's Schedule.
+            - name: MATCHMARK_OUTSIDE_APP
+              value: factory
             # Both are plain HTTP between pods of the namespace, where its
             # network policies stand in for TLS.
             - name: MATCHMARK_PLAIN_HTTP

@@ -494,6 +494,14 @@ GitHub's API, as the App `matchmark-bot` (GitHub App, below).
   `sandbox-proof-N` and `worker-proof-N`: a Job's template cannot change);
   `MATCHMARK_SANDBOX_TOKEN_KEY` is `matchmark/sandbox`'s `token_key`. The other
   `MATCHMARK_SANDBOX_*` settings keep the adapter's defaults.
+- **The poll of pull requests from outside**: `MATCHMARK_OUTSIDE_APP` is
+  `factory`, the application the poll starts runs for. It turns on the
+  Schedule `outside-poll/<tenant>`, which starts the run of every pull request
+  opened from outside in a repo whose catalog entry says `govern_outside:
+  true`. No repo opts in until its catalog is published with it, so setting it
+  starts nothing by itself. Its interval keeps the worker's default. To pause
+  the poll, take the setting out, or pause the Schedule in Temporal's
+  `platform` namespace.
 - **Artifacts**: `MATCHMARK_ARTIFACTS_ENDPOINT` and `_BUCKET`, and the key pair
   `matchmark/artifacts` into `_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY`
   (Artifacts). Each secret restarts the Deployment when its value changes.
