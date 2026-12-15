@@ -20,7 +20,7 @@ def call(method, url):
         url, method=method, headers={"Authorization": f"Bearer {TOKEN}"}
     )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected -- the URL is the manifest's fixed API_URL plus a path this script builds
             return response.status, response.read().decode()
     except urllib.error.HTTPError as error:
         return error.code, error.read().decode(errors="replace")
