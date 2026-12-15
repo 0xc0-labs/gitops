@@ -1,27 +1,28 @@
-# The run of the playground's pull requests 21 and 22, started from outside
-# (README.md, The outside proof; 0xc0-labs/workspace#378). Built as
-# tracker-mcp-proof.yaml is, with its pod label, so it takes the same network
-# rules (`proof-egress`, `proof-to-api`), but on worker-proof-9's Python image,
-# pinned here: an image whose pin a release moves would change this Job's
-# immutable template and fail the sync (#1175). The script uses the standard
-# library alone.
+# The runs of the playground's pull requests 21 and 22, started from outside
+# and read while they follow them (README.md, The outside proof;
+# 0xc0-labs/workspace#378). Built as tracker-mcp-proof.yaml is, with its pod
+# label, so it takes the same network rules (`proof-egress`, `proof-to-api`),
+# but on worker-proof-9's Python image, pinned here: an image whose pin a
+# release moves would change this Job's immutable template and fail the sync
+# (#1175). The script uses the standard library alone.
 apiVersion: batch/v1
 kind: Job
 metadata:
   # Numbered by hand, never renamed with APP_VERSION as the per-version proofs
-  # are: the two pull requests will not stay open, so it runs once. A second
-  # proof is a new number, and a new Job.
-  name: outside-proof-1
+  # are: it runs once. Another proof is a new number, and a new Job.
+  name: outside-proof-2
   namespace: matchmark
   annotations:
-    # The last wave: a Job of up to 95 minutes in an earlier one would hold
-    # the proofs of wave 2 back until it ends, and forever if it fails.
+    # The last wave: a Job of up to an hour in an earlier one would hold the
+    # proofs of wave 2 back until it ends, and forever if it fails.
     argocd.argoproj.io/sync-wave: "3"
 spec:
   # A failed proof is read, not run again by itself.
   backoffLimit: 0
-  # A backstop above the script's own 45 minutes for each of the two runs.
-  activeDeadlineSeconds: 5700
+  # A backstop above the script's longest: two POSTs of 30 s, 45 min to the
+  # first verdicts plus a round of 30 s GETs, 7 min, 2 min of unread second
+  # reads plus a round, about 57 min; the rest is the pod's start.
+  activeDeadlineSeconds: 4200
   template:
     metadata:
       labels:

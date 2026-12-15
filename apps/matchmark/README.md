@@ -570,30 +570,55 @@ mm start analyst --idea "…"                                                   
 
 ### The outside proof
 
-`outside-proof.yaml`, `outside-proof/proof.py`. The Job `outside-proof-1`
+`outside-proof.yaml`, `outside-proof/proof.py`. The Job `outside-proof-2`
 starts, with the service token, the run of the pull requests 21 and 22 of
 `0xc0-labs/matchmark-playground` (app `factory`, project and repo
-`playground`, tenant `default`): `POST` on
-`/v1/apps/factory/projects/playground/repos/playground/pull-requests/<n>/run`,
-then a `GET` on the same path every 15 s until the run is no longer `running`,
-45 minutes at most for each; a `GET` that cannot connect or answers 5xx is
-tried again at the next 15 s, since the API can roll during a release. It runs
-on `worker-proof-9`'s pinned Python image with the standard library alone: on
-the API's image, whose pin each release moves, a release would change the
-template of this Job, which is immutable, and fail the sync. It was the first `OutsideChangeWorkflow` on the
-cluster, with the App's own token (0xc0-labs/workspace#378). It runs once
-(`backoffLimit: 0`) and is numbered by hand: the pull requests do not stay
-open, so a second proof is a new Job, `outside-proof-2`. Its log is the
-record: each answer's status code and JSON body as it came, one line per
-answer, then `#<n>: ok` or a `FAILED` line for each run. It ends 0 only when
-both runs end `completed` with a `result.conclusion`; which conclusion is not
-asserted, and is read in the last `GET` of each. A 404 on the `POST` means
-the catalog on the cluster does not list the repo or the app has no
-definitions: the operator's publish.
+`playground`, tenant `default`), and reads each while it follows its pull
+request: the first time a run follows one on the cluster, and the first time
+the API reads a follower's state there (0xc0-labs/workspace#378, step 4).
+
+1. `POST` on
+   `/v1/apps/factory/projects/playground/repos/playground/pull-requests/<n>/run`:
+   202 when it starts the run, 200 when one is going.
+2. A `GET` on the same path for each, every 15 s, until its **first verdict**:
+   the run's `status` is no longer `running`, or its `step` is `following` and
+   the document holds a `state`. 45 minutes at most.
+3. Once both have it, 7 minutes, more than three of the follower's looks (one
+   every two minutes), then a second read of each: `failed_looks` tells looks
+   that work from looks that fail only after some.
+
+At either read, a following run whose document has no `state`
+(`state_unavailable`: the run's query got no answer within three seconds), a
+`GET` that cannot connect, or one that answers 5xx, is read again at the next
+15 s, for 2 minutes at most: the API can roll during a release. Before a run
+is at `following`, `state_unavailable` does not count: its step says where it
+is.
+
+It ends 0 only when, at the second read, both runs are `running` at the step
+`following`, with a `state` whose `failed_looks` is 0 and whose `conclusion` is
+not null. Which conclusion is not asserted (expected: 21 `success`, 22
+`action_required`), and the runs are not stopped: they go on following until
+the API's two-hour cut ends them as `timed_out`, and a later Job or a person
+starts them again. A 404 on the `POST` means the catalog on the cluster does
+not list the repo or the app has no definitions: the operator's publish.
+
+It runs on `worker-proof-9`'s pinned Python image with the standard library
+alone: on the API's image, whose pin each release moves, a release would
+change the template of this Job, which is immutable, and fail the sync. It runs
+once (`backoffLimit: 0`) and is numbered by hand, so another proof is a new
+Job. Its log is the record: each answer's status code and JSON body as it
+came, one line per answer, never the request's headers; `#<n>: first verdict
+read` for each, then `#<n>: ok, following, …` with the head and its
+conclusion, or a `FAILED #<n>: …` line, for each.
 
 ```sh
-kubectl -n matchmark logs job/outside-proof-1
+kubectl -n matchmark logs job/outside-proof-2
 ```
+
+`outside-proof-1` (#1175), which waited for each run to end `completed`, was
+taken out with it: since v0.65.0 a run follows its pull request after its
+first pass and does not end while it is open, so created again it would wait
+45 minutes for each for an end that does not come.
 
 ## The runner
 
