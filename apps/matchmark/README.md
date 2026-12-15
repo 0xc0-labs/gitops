@@ -568,6 +568,33 @@ kubectl -n matchmark logs deploy/factory-worker                                 
 mm start analyst --idea "…"                                                      # over WARP: ends completed with a Spec
 ```
 
+### The outside proof
+
+`outside-proof.yaml`, `outside-proof/proof.py`. The Job `outside-proof-1`
+starts, with the service token, the run of the pull requests 21 and 22 of
+`0xc0-labs/matchmark-playground` (app `factory`, project and repo
+`playground`, tenant `default`): `POST` on
+`/v1/apps/factory/projects/playground/repos/playground/pull-requests/<n>/run`,
+then a `GET` on the same path every 15 s until the run is no longer `running`,
+45 minutes at most for each; a `GET` that cannot connect or answers 5xx is
+tried again at the next 15 s, since the API can roll during a release. It runs
+on `worker-proof-9`'s pinned Python image with the standard library alone: on
+the API's image, whose pin each release moves, a release would change the
+template of this Job, which is immutable, and fail the sync. It was the first `OutsideChangeWorkflow` on the
+cluster, with the App's own token (0xc0-labs/workspace#378). It runs once
+(`backoffLimit: 0`) and is numbered by hand: the pull requests do not stay
+open, so a second proof is a new Job, `outside-proof-2`. Its log is the
+record: each answer's status code and JSON body as it came, one line per
+answer, then `#<n>: ok` or a `FAILED` line for each run. It ends 0 only when
+both runs end `completed` with a `result.conclusion`; which conclusion is not
+asserted, and is read in the last `GET` of each. A 404 on the `POST` means
+the catalog on the cluster does not list the repo or the app has no
+definitions: the operator's publish.
+
+```sh
+kubectl -n matchmark logs job/outside-proof-1
+```
+
 ## The runner
 
 `runner-proof.yaml`, `runner-proof/proof.py`. The runner is the program that
