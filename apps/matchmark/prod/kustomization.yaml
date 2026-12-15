@@ -52,6 +52,7 @@ resources:
   - network-policy-tracker-mcp.yaml
   - tracker-mcp-route.yaml
   - tracker-mcp-proof.yaml
+  - outside-proof.yaml
 images:
   - name: cr.agentgateway.dev/controller
     newTag: v1.7.0
@@ -107,6 +108,12 @@ configMapGenerator:
   - name: tracker-mcp-proof
     files:
       - tracker-mcp-proof/proof.py
+    options:
+      disableNameSuffixHash: true
+  # Same reason as `artifacts`: the proof Job's template cannot change.
+  - name: outside-proof
+    files:
+      - outside-proof/proof.py
     options:
       disableNameSuffixHash: true
   - name: release
