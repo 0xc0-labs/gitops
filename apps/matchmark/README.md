@@ -578,73 +578,25 @@ mm start analyst --idea "…"                                                   
 
 ### The outside proof
 
-`outside-proof.yaml`, `outside-proof/proof.py`. The Job `outside-proof-4`
-starts, with the service token, the run of the pull requests 21 and 22 of
-`0xc0-labs/matchmark-playground` (app `factory`, project and repo
-`playground`, tenant `default`), and reads each while it follows its pull
-request: the first time a run follows one on the cluster, and the first time
-the API reads a follower's state there (0xc0-labs/workspace#378, step 4).
+Four Jobs, `outside-proof-1` to `-4`, started from outside the runs of the
+playground's pull requests 21 and 22 and read them while they followed the
+pull request, in order:
 
-1. `POST` on
-   `/v1/apps/factory/projects/playground/repos/playground/pull-requests/<n>/run`:
-   202 when it starts the run, 200 when one is going.
-2. A `GET` on the same path for each, every 15 s, until its **first verdict**:
-   the run's `status` is no longer `running`, or its `step` is `following` and
-   the document holds a `state`. 45 minutes at most.
-3. Once both have it, 7 minutes, more than three of the follower's looks (one
-   every two minutes), then a second read of each: `failed_looks` tells looks
-   that work from looks that fail only after some.
+1. `outside-proof-1` (0xc0-labs/gitops#1175) waited for each run to end
+   `completed`; since v0.65.0 a run follows its pull request and does not end
+   while it is open, so it was taken out.
+2. `outside-proof-2` (0xc0-labs/gitops#1180) read each run at its first
+   verdict and again after the follower's looks: the first time a run
+   followed a pull request on the cluster.
+3. `outside-proof-3` (0xc0-labs/gitops#1182) started them again on v0.67.0,
+   with no execution timeout.
+4. `outside-proof-4` (0xc0-labs/gitops#1185) started nothing new and read the
+   runs of the version before replayed by the new worker.
 
-At either read, a following run whose document has no `state`
-(`state_unavailable`: the run's query got no answer within three seconds), a
-`GET` that cannot connect, or one that answers 5xx, is read again at the next
-15 s, for 2 minutes at most: the API can roll during a release. Before a run
-is at `following`, `state_unavailable` does not count: its step says where it
-is.
-
-It ends 0 only when, at the second read, both runs are `running` at the step
-`following`, with a `state` whose `failed_looks` is 0 and whose `conclusion` is
-not null. Which conclusion is not asserted (expected: 21 `success`, 22
-`action_required`), and the runs are not stopped: they go on following until
-the API's cut ends them (two hours on v0.66.0, none since v0.67.0), and a later
-Job or a person starts them again. A 404 on the `POST` means the catalog on the cluster does
-not list the repo or the app has no definitions: the operator's publish.
-
-It runs on `worker-proof-9`'s pinned Python image with the standard library
-alone: on the API's image, whose pin each release moves, a release would
-change the template of this Job, which is immutable, and fail the sync. It runs
-once (`backoffLimit: 0`) and is numbered by hand, so another proof is a new
-Job. Its log is the record: each answer's status code and JSON body as it
-came, one line per answer, never the request's headers; `#<n>: first verdict
-read` for each, then `#<n>: ok, following, …` with the head and its
-conclusion, or a `FAILED #<n>: …` line, for each.
-
-```sh
-kubectl -n matchmark logs job/outside-proof-4
-```
-
-`outside-proof-3` starts the same two runs again, on `v0.67.0`, once the two
-that `outside-proof-2` started have ended: a `POST` on a pull request whose run
-ended starts a new one, and on one still going starts nothing. What the second
-did not show: the API of that version starts a run with no execution timeout,
-so nothing cuts them at two hours, and the first judgment of each is the first
-that asks the Git host what is left of the installation's allowance
-(0xc0-labs/matchmark#364). The Job cannot show everything: whether a timeout
-is set is not in the API's document, and the allowance is read in the
-worker's log.
-
-`outside-proof-4` starts nothing new: the two runs `outside-proof-3` started
-are still going, so each `POST` answers 200. Each `GET` asks the run its
-state, which has the worker of the new version replay a history written by
-the version before, and `started_at` in each answer is the start of 2026-12-15
-08:29 UTC, hours before, so nothing cut them at two. A `state_unavailable`
-that lasts the script's two minutes fails the Job, and would mean the runs no
-longer replay.
-
-`outside-proof-1` (#1175), which waited for each run to end `completed`, was
-taken out with `outside-proof-2` (#1180): since v0.65.0 a run follows its pull request after its
-first pass and does not end while it is open, so created again it would wait
-45 minutes for each for an end that does not come.
+The record of each run is on 0xc0-labs/workspace#378. The Job is out of the
+deployment: once a person merges or closes those pull requests the runs end,
+and created again it would find none going, exit 1 and leave `matchmark`
+degraded. A run is read through the API with the service token.
 
 ## The runner
 
