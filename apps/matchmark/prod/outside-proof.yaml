@@ -11,8 +11,9 @@ metadata:
   name: outside-proof-1
   namespace: matchmark
   annotations:
-    # After the API's new pods are Healthy.
-    argocd.argoproj.io/sync-wave: "1"
+    # The last wave: a Job of up to 95 minutes in an earlier one would hold
+    # the proofs of wave 2 back until it ends, and forever if it fails.
+    argocd.argoproj.io/sync-wave: "3"
 spec:
   # A failed proof is read, not run again by itself.
   backoffLimit: 0
