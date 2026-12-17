@@ -149,7 +149,7 @@ Seven `record` lines are for the first runs to read, not checks:
   it records whether the container was killed (`OOMKilled`, its restarts) and
   how the call ended;
 - whether a process in the sandbox can make its own namespaces, which
-  Claude Code's isolation of its commands (`bubblewrap`) needs: a user
+  command isolation (`bubblewrap`) needs: a user
   namespace alone, user, PID and mount namespaces together (with whether
   `/proc/1/environ` is the new process's own), and what the sandbox says
   about user namespaces (`max_user_namespaces`, `unprivileged_userns_clone`).
@@ -173,7 +173,7 @@ more, for its ServiceAccount in `matchmark`: `create`, `get` and `delete` on
 `sandboxes.agents.x-k8s.io` and `get` on `pods`. It has no `list` and no
 `watch` (it polls the sandbox it made, by name, and finds its pod's address in
 the sandbox's status), and nothing on Secrets: a stolen worker token cannot
-enumerate the namespace or read the subscription's token. The sandbox's own
+enumerate the namespace or read the image pull Secret. The sandbox's own
 token is derived from a key the worker holds, never stored. The proof here has
 more (`list`) because it reads the pods of its sandboxes. What the worker's own
 proof shows is in `apps/matchmark/README.md`, Artifacts.
@@ -181,36 +181,6 @@ proof shows is in `apps/matchmark/README.md`, Artifacts.
 The proof's pod is a sandbox for the network: its label gives it the
 sandboxes' egress rules, which is how it installs `k8s-agent-sandbox` and
 `kubernetes` from PyPI through the proxy.
-
-## The subscription token
-
-One of the namespace's two Secrets (the other is The image pull Secret):
-`claude-subscription-vault`, one key,
-`oauth_token`, the token of the operator's Claude subscription (from `claude
-setup-token`). Vault Secrets Operator makes it from
-`apps/matchmark/claude-subscription`, the secret the factory worker reads
-too (`apps/matchmark/prod/vault-secrets.yaml`): it is written once, by the
-operator, in Vault. The value is trimmed and nothing raw from Vault is kept.
-
-What reads it: a sandbox's pod, by `secretKeyRef` into
-`CLAUDE_CODE_OAUTH_TOKEN`, when the coding agent is paid by that
-subscription. Nothing mounts it yet: the worker's settings that name it come
-with its Role here. The gateway never holds it for a sandbox.
-
-`VaultAuth` uses the Kubernetes auth role `matchmark-sandboxes`
-(`0xc0-labs/vault`), bound to this namespace and the ServiceAccount
-`vault-secrets`, with read on that one path. The namespace is not labelled
-`vault.0xc0.cc/apps`, which would admit it to the shared `apps` role. Nothing
-is restarted when the token changes: a sandbox lives for one attempt.
-
-No NetworkPolicy is added: Vault Secrets Operator, in its own namespace,
-talks to Vault and writes the Secret through the API server, and no pod here
-does either.
-
-The risk this accepts, and why: `docs/accepted-risks.md` in
-[`0xc0-labs/workspace`](https://github.com/0xc0-labs/workspace/blob/main/docs/accepted-risks.md),
-and Matchmark's design, `docs/architecture/sandbox.md` in
-[`0xc0-labs/matchmark`](https://github.com/0xc0-labs/matchmark/blob/main/docs/architecture/sandbox.md).
 
 ## The image pull Secret
 
@@ -220,8 +190,7 @@ the credential the kubelet pulls the factory's runner image with
 Operator makes it from `shared/ghcr-pull` (`username`, `password`), the org's
 shared secret that can only read packages, and Matchmark's own namespace
 reads the same one (`apps/matchmark/prod/vault-secrets.yaml`). The
-`matchmark-sandboxes` role's policy grants that one path by name beside the
-subscription's (`0xc0-labs/vault`).
+`matchmark-sandboxes` role's policy grants that one path by name. Sandboxes receive no provider credential.
 
 What reads it: the kubelet, when a sandbox's pod pulls the runner image. The
 worker names it in the pods it creates, through its setting

@@ -1,12 +1,8 @@
-# What the route to the provider and its proof open, on top of the default deny
-# (network-policy.yaml). A Service's port is translated to the pod's before a
-# policy applies, so the rules name the pods' ports.
-#
-# The proxy forwards the provider's calls to the stand-in.
+# Only the gateway can reach public HTTPS for model calls. The backend fixes the host.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: proxy-to-stand-in
+  name: proxy-to-internet
   namespace: matchmark
 spec:
   podSelector:
@@ -16,67 +12,17 @@ spec:
     - Egress
   egress:
     - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: matchmark-stand-in-provider
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
       ports:
         - protocol: TCP
-          port: 8000
-        - protocol: TCP
-          port: 4143
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: stand-in-ingress
-  namespace: matchmark
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: matchmark-stand-in-provider
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              gateway.networking.k8s.io/gateway-name: gateway
-      ports:
-        - protocol: TCP
-          port: 8000
-        - protocol: TCP
-          port: 4143
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: stand-in-otlp-to-collector
-  namespace: matchmark
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: matchmark-stand-in-provider
-  policyTypes:
-    - Egress
-  egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: opentelemetry
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/component: opentelemetry-collector
-              app.kubernetes.io/instance: opentelemetry.otel-gateway
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: opentelemetry
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/component: opentelemetry-collector
-              app.kubernetes.io/instance: opentelemetry.otel-gateway
-      ports:
-        - protocol: TCP
-          port: 4318
+          port: 443
 ---
 # The proof's pod calls the API, to issue a token, and the gateway's proxy.
 apiVersion: networking.k8s.io/v1

@@ -82,14 +82,8 @@ spec:
               value: disable
             - name: MATCHMARK_TEMPORAL_ADDRESS
               value: temporal-frontend.matchmark.svc.cluster.local:7233
-            # Operator decision, 2026-11-19: an agent runs on one of two
-            # harnesses, chosen by the platform's administrator per
-            # workspace, and the operator's own workspace runs on the Claude
-            # Agent SDK, paid by their subscription. Until there is more than
-            # one workspace the choice is this setting, kept in Git with the
-            # deployment (matchmark's docs/platform/workspaces.md).
             - name: MATCHMARK_HARNESS
-              value: claude_agent_sdk
+              value: pydantic_ai
             # The application that runs tasks.
             - name: MATCHMARK_TASK_APP
               value: factory

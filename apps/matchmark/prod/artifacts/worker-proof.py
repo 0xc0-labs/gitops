@@ -238,7 +238,7 @@ def sandboxes_proof():
 
         status, _ = kube("GET", SANDBOXES)
         check("list of sandboxes refused", status == 403, f"status {status}")
-        status, _ = kube("GET", f"/api/v1/namespaces/{NAMESPACE}/secrets/claude-subscription-vault")
+        status, _ = kube("GET", f"/api/v1/namespaces/{NAMESPACE}/secrets/rbac-denial-probe")
         check("get of a Secret there refused", status == 403, f"status {status}")
     finally:
         if created:
