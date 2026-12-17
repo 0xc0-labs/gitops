@@ -1,7 +1,7 @@
 # bootstrap/prod
 
 What the root `Application` syncs: the `AppProject`s, and the ApplicationSets
-that turn `platform/*` and `apps/*` into `Application`s (`CLAUDE.md` says
+that turn `platform/*` and `apps/*` into `Application`s (`AGENTS.md` says
 which directory becomes what).
 
 ## How an Application syncs

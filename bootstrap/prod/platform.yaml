@@ -31,7 +31,7 @@ spec:
         path: "{{ .path.path }}"
       destination:
         server: https://kubernetes.default.svc
-        # What a chart leaves without a namespace lands here (CLAUDE.md).
+        # What a chart leaves without a namespace lands here (AGENTS.md).
         namespace: "{{ .path.basename }}"
       syncPolicy:
         # Components holding data or CRDs opt out with Prune=false.
