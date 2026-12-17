@@ -1,28 +1,24 @@
-# The route from Matchmark's gateway to the provider, and the policy that opens
-# it only to a valid agent token (README.md, The route to the provider).
-#
-# The provider is the stand-in, in plain HTTP, with no credential of its own:
-# the proxy adds none, so without the policy below it would forward whatever
-# key its caller sends.
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
 metadata:
-  name: anthropic
+  name: openai
   namespace: matchmark
 spec:
   ai:
     provider:
-      anthropic: {}
-      host: stand-in-provider.matchmark.svc.cluster.local
-      port: 80
-      # Overrides the client's path: the stand-in serves /v1/messages alone
-      # (README.md, The route to the provider).
-      path: /v1/messages
+      openai: {}
+      host: api.openai.com
+      port: 443
+      path: /v1/chat/completions
   policies:
+    tls: {}
+    auth:
+      secretRef:
+        name: openai-vault
+        key: api_key
     ai:
       routes:
         /v1/chat/completions: Completions
-        /v1/messages: Messages
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -38,14 +34,14 @@ spec:
             type: Exact
             value: /v1/chat/completions
           method: POST
-        - path:
-            type: Exact
-            value: /v1/messages
-          method: POST
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [Matchmark-Agent-Token, X-Api-Key, Api-Key, Proxy-Authorization, Cookie]
       backendRefs:
         - group: agentgateway.dev
           kind: AgentgatewayBackend
-          name: anthropic
+          name: openai
 ---
 # Authentication and authorization are one policy: a policy that reads `jwt`
 # without `jwtAuthentication` in the same policy denies every call while
@@ -64,6 +60,7 @@ spec:
   traffic:
     jwtAuthentication:
       mode: Strict
+      preserveToken: false
       providers:
         - issuer: https://api.matchmark.int.0xc0.cc
           audiences:

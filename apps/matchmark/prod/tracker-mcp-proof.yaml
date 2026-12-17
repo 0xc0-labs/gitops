@@ -1,8 +1,4 @@
-# The proof that the route to `tracker-mcp` holds (README.md, tracker-mcp): once
-# per deployed version, as the gateway's (proof.yaml). A plain Job, not a sync
-# hook: a hook that fails holds every later sync back. It runs in the API's
-# image, which has Python and httpx, with the label the gateway's proof has, so
-# it takes the same network rules.
+# The tracker proof uses the API image and only calls the API and MCP.
 apiVersion: batch/v1
 kind: Job
 metadata:

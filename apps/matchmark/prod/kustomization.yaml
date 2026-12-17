@@ -33,12 +33,8 @@ resources:
   - network-policy-intake.yaml
   - migrate.yaml
   - network-policy-usage.yaml
-  - stand-in-provider.yaml
   - gateway-route.yaml
   - network-policy-provider.yaml
-  - proof.yaml
-  - claude-subscription.yaml
-  - network-policy-subscription.yaml
   - gateway-warp.yaml
   - factory-worker.yaml
   - network-policy-worker.yaml
@@ -56,8 +52,7 @@ images:
   - name: cr.agentgateway.dev/controller
     newTag: v1.7.0
     digest: sha256:87c1363bf0cbc7fdb375866e592294114c8763097d2d0c9fc45fcb1fe00a4ab8
-  # The API's and the stand-in's pins, one tag: the application's release job
-  # moves both (README.md, The API).
+  # Keep the unused stand-in pin until the release workflow drops it.
   - name: ghcr.io/0xc0-labs/matchmark-api
     newTag: v0.76.0
     digest: sha256:869a27cae335b4a14bfc576d6819c0b4da388695a5c1c91c6a1ae8760848b14f
@@ -137,14 +132,6 @@ replacements:
       name: release
       fieldPath: data.APP_VERSION
     targets:
-      - select:
-          kind: Job
-          name: gateway-proof-version-r3
-        fieldPaths:
-          - metadata.name
-        options:
-          delimiter: "-"
-          index: 2
       - select:
           kind: Job
           name: tracker-mcp-proof-version-r5

@@ -135,7 +135,7 @@ spec:
         - protocol: TCP
           port: 4143
 ---
-# The proxy's listener, for the worker: the `/claude` route.
+# The proxy's listener, for the worker: model and tracker calls.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

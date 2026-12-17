@@ -67,7 +67,7 @@ with httpx.Client(timeout=15) as client:
             "agent": "proof",
             "task": "tracker-mcp-proof",
             "attempt": 1,
-            "model": "claude-sonnet-4-5",
+            "model": "gpt-4.1-mini",
         },
     )
     check("1 token issued", issued.status_code == 201, f"status {issued.status_code}")
