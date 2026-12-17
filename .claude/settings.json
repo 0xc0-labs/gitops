@@ -10,7 +10,7 @@
     "0xc0-labs": {
       "source": {
         "source": "github",
-        "repo": "0xc0-labs/claude-config"
+        "repo": "0xc0-labs/agent-config"
       },
       "autoUpdate": true
     }
