@@ -1,4 +1,4 @@
-# Accepts connections and initiates none (CLAUDE.md, Hard rules).
+# Accepts connections and initiates none (AGENTS.md, Hard rules).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
