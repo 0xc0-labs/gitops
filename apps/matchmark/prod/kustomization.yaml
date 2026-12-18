@@ -59,31 +59,31 @@ images:
   # The API's and the stand-in's pins, one tag: the application's release job
   # moves both (README.md, The API).
   - name: ghcr.io/0xc0-labs/matchmark-api
-    newTag: v0.76.0
-    digest: sha256:869a27cae335b4a14bfc576d6819c0b4da388695a5c1c91c6a1ae8760848b14f
+    newTag: v0.81.6
+    digest: sha256:b067442fa14f84672ae82b74e7d3b6e32a03e853480d9bec27705a57090f697e
   - name: ghcr.io/0xc0-labs/matchmark-stand-in-provider
-    newTag: v0.76.0
-    digest: sha256:1f3566689d6446b2b64d0e1ded42f9ee83f368adb185b511c5110dc36d120b8d
+    newTag: v0.81.6
+    digest: sha256:9460967abfae1ed7ac5be1cfe6f57c90b7f02a77991007fa9439d4fb7e93a6e2
   - name: ghcr.io/0xc0-labs/matchmark-intake-api
-    newTag: v0.76.0
-    digest: sha256:a70010a3c54dc4e38db2b66f26a154977fa556dfada4ce7233901db78b605339
+    newTag: v0.81.6
+    digest: sha256:9c052ff14ea78d144ed9039826de85005bbab9f8ee8b37d31800807638644443
   - name: ghcr.io/0xc0-labs/matchmark-factory-worker
-    newTag: v0.76.0
-    digest: sha256:00c354932863a1ceaa5e72780c09b87bd5b49af57ccf5c401582f57e44bcf59a
+    newTag: v0.81.6
+    digest: sha256:e2aaf44123ca8f63f47303756dd146f7aa58b889afd6852ac853bb7e56eef212
   # The tracker tools' server, one tag with the others: the release job lists
   # it in its extra images, and refuses to go on without this entry
   # (README.md, tracker-mcp).
   - name: ghcr.io/0xc0-labs/matchmark-tracker-mcp
-    newTag: v0.76.0
-    digest: sha256:d464601d56ed0aa9f7ce989709d94d05b3e40590167fccf8b329c1fc1c6e6fb7
+    newTag: v0.81.6
+    digest: sha256:4f00f6ce0928edb38c493c6bab2e4f331e9eae7776153f11a33be6a75569d34c
   # The runner's pin: the proof's init container carries it, and the worker's
   # MATCHMARK_RUNNER_IMAGE, and the sandbox proof's, are copied from there
   # (replacements, below). v0.31.0
   # was built from the commit of this digest; the registry carries that tag for
   # the runner from the first release that lists it. A pull goes by the digest.
   - name: ghcr.io/0xc0-labs/matchmark-runner
-    newTag: v0.76.0
-    digest: sha256:afbdc892b429c48f4d1fa9f688e77a51ff71a9ce7a3e252ed8b9e7ef79bb6f03
+    newTag: v0.81.6
+    digest: sha256:3ac7a98a86fbead45d127ef678aff50b662f2cb2f28f017e6a9b649bec2a502a
 configMapGenerator:
   # No hash suffix: a Job's pod template cannot change, so a renamed ConfigMap
   # would fail the sync instead of leaving the finished Jobs alone.
@@ -111,7 +111,7 @@ configMapGenerator:
       disableNameSuffixHash: true
   - name: release
     literals:
-      - APP_VERSION=v0.76.0
+      - APP_VERSION=v0.81.6
 replacements:
   # `images:` rewrites container images only, so the worker's setting takes the
   # rendered `<name>:<tag>@sha256:<digest>` of the proof's init container:
