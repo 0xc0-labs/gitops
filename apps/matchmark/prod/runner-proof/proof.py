@@ -14,7 +14,6 @@ import time
 TREE = "/opt/runner"
 VENV_PYTHON = f"{TREE}/venv/bin/python"
 BWRAP = f"{TREE}/bin/bwrap"
-SOCAT = f"{TREE}/bin/socat"
 MARKER = "PROOF_MARKER_5f0c1d"
 
 failed = []
@@ -56,37 +55,24 @@ def check_command(name, argv, **kwargs):
 
 def check_tree_python():
     probe = (
-        "import sys, matchmark_runner, claude_agent_sdk;"
+        "import sys, matchmark_runner, pydantic_ai_harness.coder;"
         f"assert sys.prefix.startswith('{TREE}/'), sys.prefix;"
         f"bad = [p for p in sys.path if p and not p.startswith('{TREE}/')];"
         "assert not bad, bad"
     )
     check_command(
-        "tree runs with its own python (runner and Agent SDK import)",
+        "tree runs with its own python (runner and Pydantic AI coder import)",
         [VENV_PYTHON, "-c", probe],
     )
 
 
-def check_claude_binary():
-    name = "claude binary starts (--version)"
-    # The Agent SDK starts `_bundled/claude` by that exact name; a glob would
-    # also match any other file of the bundle that starts with `claude`.
-    found = run(
-        [VENV_PYTHON, "-c",
-         "import pathlib, claude_agent_sdk as m;"
-         "b = pathlib.Path(m.__file__).parent / '_bundled';"
-         "print(b / 'claude' if (b / 'claude').is_file() else 'MISSING ' + repr(sorted(p.name for p in b.glob('*'))))"]
+def check_runner_refuses_invalid_input():
+    result = run([VENV_PYTHON, "-m", "matchmark_runner"], input="{}")
+    report(
+        "runner starts and refuses invalid input before execution",
+        result.returncode == 2 and "the input is refused:" in result.stderr,
+        tail(result),
     )
-    path = found.stdout.strip()
-    if found.returncode != 0 or path.startswith("MISSING"):
-        report(name, False, f"no _bundled/claude: {path or tail(found)}")
-        return
-    print(f"claude binary: {path}", flush=True)
-    check_command(name, [path, "--version"])
-
-
-def check_socat():
-    check_command("socat runs from the tree", [SOCAT, "-V"])
 
 
 def check_bwrap_version():
@@ -211,9 +197,8 @@ def check_dumpable():
 def main():
     print(f"kernel: {os.uname().release}, uid {os.getuid()}", flush=True)
     check_tree_python()
-    check_claude_binary()
+    check_runner_refuses_invalid_input()
     check_bwrap_version()
-    check_socat()
     check_bwrap_namespaces()
     check_dumpable()
     if failed:

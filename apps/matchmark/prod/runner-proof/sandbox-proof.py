@@ -291,8 +291,8 @@ def main():
             except (grpc.RpcError, ValueError) as error:
                 return -1, f"the call failed: {error!r}"[:400]
 
-        code, output = run([f"{RUNNER}/venv/bin/python", "-c", "import matchmark_runner"])
-        check("runner imports from the tree", code == 0, output[-300:] or "imported")
+        code, output = run([f"{RUNNER}/venv/bin/python", "-c", "import matchmark_runner, pydantic_ai_harness.coder"])
+        check("runner and Pydantic AI coder import from the tree", code == 0, output[-300:] or "imported")
         code, output = run([f"{RUNNER}/bin/bwrap", "--version"])
         check("bwrap runs from the tree", code == 0, output[-300:])
 

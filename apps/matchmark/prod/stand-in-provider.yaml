@@ -1,6 +1,6 @@
 # Matchmark's stand-in model provider (README.md, The route to the provider):
-# it answers in the shape of Anthropic's Messages API, checks no credential
-# and holds no data. The image is the kustomization's pin, never a tag here.
+# it answers Chat Completions and Messages, checks no credential and holds no
+# data. The image is the kustomization's pin, never a tag here.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

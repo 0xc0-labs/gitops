@@ -16,9 +16,8 @@ metadata:
   name: factory-worker
   namespace: matchmark
 spec:
-  # One run at a time is enough for this phase, and each run starts a Claude
-  # Code process that can take about 1 GiB.
-  replicas: 1
+  # A poller would pick up old Temporal work before its definitions are checked.
+  replicas: 0
   # A second pod beside the first would double that memory while it rolls.
   strategy:
     type: Recreate
@@ -58,9 +57,6 @@ spec:
                 name: release
             - configMapRef:
                 name: sandboxd-image
-          # The worker refuses to start with ANTHROPIC_API_KEY,
-          # ANTHROPIC_AUTH_TOKEN or CLAUDE_CODE_USE_BEDROCK, _VERTEX or
-          # _FOUNDRY set: the subscription's token is its only credential.
           env:
             - name: MATCHMARK_TEMPORAL_ADDRESS
               value: temporal-frontend.matchmark.svc.cluster.local:7233
@@ -68,11 +64,6 @@ spec:
               value: http://api.matchmark.svc.cluster.local
             - name: MATCHMARK_GATEWAY_URL
               value: http://gateway.matchmark.svc.cluster.local:8080
-            # The application the poll of pull requests from outside starts
-            # runs for (README.md, The factory worker). Taking it out pauses
-            # the poll's Schedule.
-            - name: MATCHMARK_OUTSIDE_APP
-              value: factory
             # Both are plain HTTP between pods of the namespace, where its
             # network policies stand in for TLS.
             - name: MATCHMARK_PLAIN_HTTP
@@ -84,11 +75,6 @@ spec:
                 secretKeyRef:
                   name: matchmark-api-vault
                   key: service_token
-            - name: CLAUDE_CODE_OAUTH_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: claude-subscription-vault
-                  key: oauth_token
             # Replaced by the kustomization with the pinned image of
             # `ghcr.io/0xc0-labs/matchmark-runner` (README.md, The runner).
             - name: MATCHMARK_RUNNER_IMAGE
@@ -97,10 +83,6 @@ spec:
             # of the sandboxes' namespace (apps/matchmark-sandboxes).
             - name: MATCHMARK_SANDBOX_IMAGE_PULL_SECRET
               value: ghcr-pull-vault
-            # The workspace runs on the subscription whose token is
-            # CLAUDE_CODE_OAUTH_TOKEN above.
-            - name: MATCHMARK_RUNNER_SUBSCRIPTION
-              value: "true"
             # The other MATCHMARK_SANDBOX_* settings keep the adapter's defaults.
             - name: MATCHMARK_SANDBOX_TOKEN_KEY
               valueFrom:

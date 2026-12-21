@@ -1,9 +1,8 @@
 # The route from Matchmark's gateway to the provider, and the policy that opens
 # it only to a valid agent token (README.md, The route to the provider).
 #
-# The provider is the stand-in, in plain HTTP, with no credential of its own:
-# the proxy adds none, so without the policy below it would forward whatever
-# key its caller sends.
+# Use each native protocol so the proxy can meter the call without translating
+# Pydantic AI tool calls or stream events. Both backends use the same Service.
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
 metadata:
@@ -15,14 +14,28 @@ spec:
       anthropic: {}
       host: stand-in-provider.matchmark.svc.cluster.local
       port: 80
-      # Overrides the client's path: the stand-in serves /v1/messages alone
-      # (README.md, The route to the provider).
       path: /v1/messages
   policies:
     ai:
       routes:
-        /v1/chat/completions: Completions
         /v1/messages: Messages
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: stand-in-chat
+  namespace: matchmark
+spec:
+  ai:
+    provider:
+      openai: {}
+      host: stand-in-provider.matchmark.svc.cluster.local
+      port: 80
+      path: /v1/chat/completions
+  policies:
+    ai:
+      routes:
+        /v1/chat/completions: Completions
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -38,6 +51,11 @@ spec:
             type: Exact
             value: /v1/chat/completions
           method: POST
+      backendRefs:
+        - group: agentgateway.dev
+          kind: AgentgatewayBackend
+          name: stand-in-chat
+    - matches:
         - path:
             type: Exact
             value: /v1/messages
