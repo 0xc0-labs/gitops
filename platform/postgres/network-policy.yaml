@@ -65,6 +65,16 @@ spec:
                 values:
                   - matchmark-api
                   - matchmark-api-migrate
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: matchmark-staging
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - matchmark-console
+                  - matchmark-api-migrate
         # Temporal's four server pods and its schema Job
         # (apps/matchmark-temporal/prod/network-policy.yaml).
         - namespaceSelector:

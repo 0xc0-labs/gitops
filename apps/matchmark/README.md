@@ -1002,3 +1002,5 @@ curl -i -X POST https://api.matchmark.int.0xc0.cc/v1/messages         # over WAR
 curl -i -X POST https://api.matchmark.int.0xc0.cc/claude/v1/messages  # over WARP: 401, no Matchmark-Agent-Token
 curl -i https://api.matchmark.int.0xc0.cc/healthz                     # over WARP: the API's 200
 ```
+
+Grafito runs separately in [Matchmark staging](staging/README.md).

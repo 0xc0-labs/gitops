@@ -1,0 +1,129 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: console
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: matchmark-console
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: matchmark-console
+        app.kubernetes.io/part-of: matchmark
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull-vault
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: console
+          image: ghcr.io/0xc0-labs/matchmark-console
+          ports:
+            - {name: http, containerPort: 3000}
+          envFrom:
+            - configMapRef:
+                name: release
+          env:
+            - {name: CONSOLE_RUM_ENABLED, value: "true"}
+            - {name: WORK_API_ORIGIN, value: "http://127.0.0.1:8000"}
+            - {name: WORK_API_READ_TOKEN_FILE, value: /run/work-read/token}
+            - {name: WORK_TENANT, value: default}
+            - {name: WORK_PROJECT, value: demo}
+            - {name: WORK_APP, value: factory}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-gateway.opentelemetry.svc.cluster.local:4318"}
+          readinessProbe:
+            tcpSocket: {port: http}
+          livenessProbe:
+            tcpSocket: {port: http}
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: "1", memory: 384Mi}
+          volumeMounts:
+            - {name: work-read, mountPath: /run/work-read, readOnly: true}
+        - name: api
+          image: ghcr.io/0xc0-labs/matchmark-api
+          # Keep the image's logging, application factory and SSE drain logic.
+          command:
+            - python
+            - -c
+            - |
+              from matchmark_api.__main__ import ApiServer
+
+              server = ApiServer()
+              server.config.host = "127.0.0.1"
+              server.run()
+          ports:
+            - {name: work-api, containerPort: 8000}
+          envFrom:
+            - configMapRef:
+                name: release
+          env:
+            - name: MATCHMARK_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef: {name: api-vault, key: service_token}
+            - {name: MATCHMARK_ISSUER, value: "https://matchmark-staging.int.0xc0.cc"}
+            - {name: MATCHMARK_API_WORK_READ_TOKEN_FILE, value: /run/work-read/token}
+            - {name: MATCHMARK_API_WORK_READ_TENANT, value: default}
+            - {name: MATCHMARK_API_WORK_READ_PROJECT, value: demo}
+            - {name: MATCHMARK_API_WORK_READ_APP, value: factory}
+            - {name: PGHOST, value: postgres.postgres.svc.cluster.local}
+            - {name: PGDATABASE, value: matchmark-staging}
+            - {name: PGUSER, value: matchmark-staging}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: {name: database-vault, key: password}
+            - {name: PGSSLMODE, value: disable}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-gateway.opentelemetry.svc.cluster.local:4318"}
+            - {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.version=$(APP_VERSION),deployment.environment=staging"}
+          readinessProbe:
+            exec:
+              command: [python, -c, 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8000/healthz", timeout=1).close()']
+            timeoutSeconds: 2
+          livenessProbe:
+            exec:
+              command: [python, -c, 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8000/healthz", timeout=1).close()']
+            timeoutSeconds: 2
+            periodSeconds: 20
+          startupProbe:
+            exec:
+              command: [python, -c, 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8000/healthz", timeout=1).close()']
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 24
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: "1", memory: 384Mi}
+          volumeMounts:
+            - {name: work-read, mountPath: /run/work-read, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: work-read
+          secret:
+            secretName: work-read-vault
+            defaultMode: 288
+            items:
+              - {key: token, path: token}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
