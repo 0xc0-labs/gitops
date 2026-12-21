@@ -216,11 +216,11 @@ crosses the gateway on both paths. A streaming Chat Completions request also
 has to return the typed tool arguments across SSE chunks, a usage event and
 `[DONE]`;
 (10) the API's `GET /v1/usage` for tenant `default`, agent
-`proof`, since the proof started, shows the two plain calls (steps 2 and 3) as
-rows with 3 input and 16 output tokens, a cost above zero, app `smoke` and
-project `matchmark`, waiting up to a minute for them (The usage record). It prints each
-step's result and never
-the token. It is not a sync hook, so a failing proof never
+`proof` shows priced rows for plain Chat Completions, plain Messages and
+streaming Chat Completions. Each call uses a unique signed task ID. The
+proof matches the rows to that task and checks the token counts, app and
+project. It waits up to a minute for the collector, prints each result and
+keeps the tokens out of the log. It is not a sync hook, so a failing proof never
 holds a sync back: the Job's name takes the version from the `release`
 ConfigMap, a release makes a new Job and Argo CD prunes the previous one. It
 runs in sync wave 1, after the API's new pods are Healthy. It
@@ -412,9 +412,13 @@ The intake service keeps its separate token and its health endpoint. Its
 configured connector list is empty, so webhook requests still receive 404.
 Keep it empty: the API returns 503 for authenticated tracker events while
 task intake is unavailable. The intake service does not store a replay queue.
-Plane remains the configured tracker. Work reads show the data available in
-Work and its workspace catalog. The migration does not import Plane items
-or publish a console.
+Plane remains the configured tracker. v0.116.1 requires a Work-backed
+catalog project with `connector: work`, a valid `scope` and no `states`
+mapping. The known catalog's `playground` project uses Plane with a states
+mapping, so the Work views for that project return 404. Confirm a published
+Work-backed project and the data the operator wants to view before merge.
+Any change to the tracker or publication of a compatible catalog is separate
+work. The migration does not import Plane items or publish a console.
 
 The current [configuration revision](https://github.com/0xc0-labs/matchmark-config/tree/f486ad0d0f5cbe88b9961bd60655b237d5c5a988)
 sets `runner: claude_agent_sdk` on `implementer` and `qa`. v0.116.1 can
@@ -424,13 +428,18 @@ alone cannot repair queued or retried runs. Old Temporal inputs can also name
 the retired harness. The actual published catalog, pinned versions, queues
 and schedules must be checked before activation.
 
-1. Before an approved rollout, suspend new submissions and pause the tracker
+1. Before merge, arrange a maintenance hold for Matchmark with the controller
+   that owns its Argo CD Application. The ApplicationSet enables automated
+   sync and self-healing. A manual scale-down alone can be reversed while
+   the Application still tracks the old revision. Suspend new submissions and pause the tracker
    and outside-poll schedules in Temporal's `platform` namespace. Inventory
    open workflows, pending activities, retries and child workflows in
    `factory`. Let compatible in-flight work finish only if it can do so
    within the approved provider boundary. Otherwise use the application's
    cancellation procedure and confirm terminal state. Keep a record of what
-   must be resubmitted. Require the old worker to be stopped before the sync.
+   must be resubmitted. Check for orphan sandboxes and confirm zero old
+   worker pods and pollers. Keep the hold in place until the operator
+   authorizes sync of the intended revision.
 2. Verify a restorable PostgreSQL backup and rehearse the upgrade with the
    Matchmark database role on an isolated copy. The `api-migrate` Sync hook
    recreates its immutable Job before running in wave -1. v0.76.0 and
@@ -526,7 +535,10 @@ zero while the operator checks the existing catalog and queued work.
   empty: an empty one is a settings error in the worker.
 - **Harness**: the API selects `MATCHMARK_HARNESS=pydantic_ai`. The worker
   uses the Matchmark token against the internal gateway. Its startup rejects
-  provider credentials, including the legacy subscription token.
+  provider credentials, including the legacy subscription token. The
+  pre-existing VSO subscription sync and restart trigger remain managed by
+  their current configuration. No workload consumes that Secret in this
+  proposal. Retiring the sync requires a separate credential lifecycle change.
 - **Only the API starts runs.** The worker takes its input's word, so who
   reaches Temporal's frontend is what decides who can start one: the policies
   admit the API and the worker there (`temporal-frontend-from-clients`, in

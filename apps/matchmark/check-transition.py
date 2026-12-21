@@ -59,6 +59,16 @@ def check(before, after):
     assert "MATCHMARK_RUNNER_SUBSCRIPTION" not in worker
     assert worker["MATCHMARK_RUNNER_IMAGE"]["value"] == pins["runner"]
     assert intake["MATCHMARK_INTAKE_API_CONNECTORS"]["value"] == ""
+    base_api = env(pod(before["Deployment", "api"])["containers"][0])
+    base_intake = pod(before["Deployment", "intake-api"])
+    proposed_intake = pod(deployments["intake-api"])
+    for name in ("MATCHMARK_SERVICE_TOKEN", "MATCHMARK_API_INTAKE_TOKEN_FILE"):
+        assert api[name] == base_api[name], name
+    assert intake["MATCHMARK_INTAKE_API_TOKEN_FILE"] == env(
+        base_intake["containers"][0]
+    )["MATCHMARK_INTAKE_API_TOKEN_FILE"]
+    assert proposed_intake["volumes"] == base_intake["volumes"]
+    assert proposed_intake["containers"][0]["volumeMounts"] == base_intake["containers"][0]["volumeMounts"]
 
     migrate = after["Job", "api-migrate"]
     annotations = migrate["metadata"]["annotations"]
@@ -83,13 +93,22 @@ def check(before, after):
             assert resource["spec"]["template"] == before[kind, name]["spec"]["template"], name
 
     route = after["HTTPRoute", "model-calls"]
-    for rule in route["spec"]["rules"]:
-        match = rule["matches"][0]
-        assert match["method"] == "POST"
-        backend = after["AgentgatewayBackend", rule["backendRefs"][0]["name"]]
+    rules = route["spec"]["rules"]
+    assert len(rules) == 2
+    for rule, (path, name, protocol, route_type) in zip(rules, (
+        ("/v1/chat/completions", "stand-in-chat", "openai", "Completions"),
+        ("/v1/messages", "anthropic", "anthropic", "Messages"),
+    )):
+        assert rule["matches"] == [{"path": {"type": "Exact", "value": path}, "method": "POST"}]
+        assert rule["backendRefs"] == [
+            {"group": "agentgateway.dev", "kind": "AgentgatewayBackend", "name": name}
+        ]
+        backend = after["AgentgatewayBackend", name]
         provider = backend["spec"]["ai"]["provider"]
+        assert provider[protocol] == {}
         assert provider["host"] == "stand-in-provider.matchmark.svc.cluster.local"
-        assert provider["path"] == match["path"]["value"]
+        assert provider["path"] == path
+        assert backend["spec"]["policies"]["ai"]["routes"] == {path: route_type}
     assert after["AgentgatewayPolicy", "agent-token"] == before["AgentgatewayPolicy", "agent-token"]
     for key in (("HTTPRoute", "claude"), ("AgentgatewayBackend", "claude-subscription"),
                 ("AgentgatewayPolicy", "claude-agent-token"), ("NetworkPolicy", "proxy-to-internet")):
