@@ -11,30 +11,30 @@ resources:
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=v0.0.0-bootstrap.928f335
+      - APP_VERSION=v0.120.0-rc.1
       - APP_ENVIRONMENT=staging
     options:
       annotations:
         argocd.argoproj.io/sync-wave: "-2"
 images:
   - name: ghcr.io/0xc0-labs/matchmark-api
-    newTag: v0.0.0-bootstrap.928f335
-    digest: sha256:b4489aff4c8d110d0c75473bbc2951ad56e78f3b8c166227d4acfe2482a50175
+    newTag: v0.120.0-rc.1
+    digest: sha256:807cff54c922917474f4a4f89a3354bfde7d4ef94116366a060ebf6e04706e0e
   - name: ghcr.io/0xc0-labs/matchmark-factory-worker
-    newTag: v0.0.0-bootstrap.928f335
-    digest: sha256:3f7fd0c1d7a11544d3f4f05fa2dc2dfc5b6012fb4ecd3b6e5bd2356651e795a1
+    newTag: v0.120.0-rc.1
+    digest: sha256:3c1630db61f58dde653f2ba936dc33c35f75ea88944b3bcde077346da5d1542c
   - name: ghcr.io/0xc0-labs/matchmark-intake-api
-    newTag: v0.0.0-bootstrap.928f335
-    digest: sha256:52f457436bd0864be6d3eaa9e874d0c2033bc856e7d6d5ebac1dbd5e6b2eb297
+    newTag: v0.120.0-rc.1
+    digest: sha256:6dc8c43fec0d555b14166b44b80a23741405a78cf2a955e8fded6604c3026d82
   - name: ghcr.io/0xc0-labs/matchmark-runner
-    newTag: v0.0.0-bootstrap.928f335
-    digest: sha256:adda5237669239be0cb337a22b5fcf5acc4c31780fc2053b8a2159308b6a7e2a
+    newTag: v0.120.0-rc.1
+    digest: sha256:04d233f2f482b602b239140df05caf04920f01efbc2b1e94f6b043de995c7fd4
   - name: ghcr.io/0xc0-labs/matchmark-stand-in-provider
-    newTag: v0.0.0-bootstrap.928f335
-    digest: sha256:f1d68a1940996fa2e4a8cefd81b5f90c80c8f80e707d9eedeead646a2b138595
+    newTag: v0.120.0-rc.1
+    digest: sha256:0e2f7683fb5a619894418d23d1983c786719f51144a496dacdcea76f136b6028
   - name: ghcr.io/0xc0-labs/matchmark-tracker-mcp
-    newTag: v0.0.0-bootstrap.928f335
-    digest: sha256:42656cca09b56229d87cc09ddd1bf7e985f25699e909806bc108a07dd8829c5d
+    newTag: v0.120.0-rc.1
+    digest: sha256:33379ef297369d6e466138448337af9ee73d24f41b0fa0a2a1e5cfbd2b500056
   - name: ghcr.io/0xc0-labs/matchmark-console
-    newTag: v0.0.0-bootstrap.928f335
-    digest: sha256:e1e244c15407b7e6a664dc7a61b029a39d64bfa9ed0ff04a7a07ec172be00045
+    newTag: v0.120.0-rc.1
+    digest: sha256:6fc8640b16f704626d220a6f2e3d760ea6e96802950f94a17d08fc7e236924f8
