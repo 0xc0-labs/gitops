@@ -29,6 +29,11 @@ spec:
             endpoint: 0.0.0.0:4317
           http:
             endpoint: 0.0.0.0:4318
+      # Use a separate receiver so staging cannot feed logs/matchmark_usage.
+      otlp/matchmark_staging:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:14318
       # The browsers' RUM, which Faro sends as JSON; Traefik's routes on the
       # sites' origins forward it here (README.md, Faro). The receiver answers
       # on any path.
@@ -273,11 +278,11 @@ spec:
       extensions: [health_check]
       pipelines:
         traces:
-          receivers: [otlp]
+          receivers: [otlp, otlp/matchmark_staging]
           processors: [memory_limiter, resource_detection, attributes, k8s_attributes, batch]
           exporters: [otlp_grpc/tempo, service_graph, span_metrics]
         metrics:
-          receivers: [otlp, service_graph]
+          receivers: [otlp, otlp/matchmark_staging, service_graph]
           processors: [memory_limiter, resource_detection, attributes, k8s_attributes, batch]
           exporters: [otlp_http/prometheus]
         # The connector's series, apart from `metrics` so its resources do not
@@ -287,7 +292,7 @@ spec:
           processors: [memory_limiter, resource/spanmetrics, batch]
           exporters: [otlp_http/prometheus]
         logs:
-          receivers: [otlp]
+          receivers: [otlp, otlp/matchmark_staging]
           processors: [memory_limiter, resource_detection, attributes, k8s_attributes, batch]
           exporters: [otlp_http/loki]
         logs/matchmark_usage:
@@ -330,6 +335,10 @@ spec:
     - name: otlp-http
       port: 4318
       targetPort: 4318
+      protocol: TCP
+    - name: otlp-staging
+      port: 14318
+      targetPort: 14318
       protocol: TCP
     - name: faro
       port: 8886

@@ -37,7 +37,7 @@ spec:
             - {name: WORK_TENANT, value: default}
             - {name: WORK_PROJECT, value: demo}
             - {name: WORK_APP, value: factory}
-            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-gateway.opentelemetry.svc.cluster.local:4318"}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-gateway.opentelemetry.svc.cluster.local:14318"}
           readinessProbe:
             tcpSocket: {port: http}
           livenessProbe:
@@ -87,7 +87,7 @@ spec:
               valueFrom:
                 secretKeyRef: {name: database-vault, key: password}
             - {name: PGSSLMODE, value: disable}
-            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-gateway.opentelemetry.svc.cluster.local:4318"}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-gateway.opentelemetry.svc.cluster.local:14318"}
             - {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.version=$(APP_VERSION),deployment.environment=staging"}
           readinessProbe:
             exec:

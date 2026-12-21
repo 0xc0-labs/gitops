@@ -74,7 +74,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: matchmark-console
       ports:
-        - {protocol: TCP, port: 4318}
+        - {protocol: TCP, port: 14318}
 ---
 # The browsers' RUM, which Traefik forwards from the sites' routes.
 apiVersion: networking.k8s.io/v1

@@ -151,4 +151,4 @@ spec:
               app.kubernetes.io/component: opentelemetry-collector
               app.kubernetes.io/instance: opentelemetry.otel-gateway
       ports:
-        - {protocol: TCP, port: 4318}
+        - {protocol: TCP, port: 14318}

@@ -17,7 +17,7 @@ network access to Vault. Only VSO authenticates to Vault.
 ## First sync
 
 1. Confirm the shared `postgres` Application has synced and its
-   `postgres-databases` PostSync hook succeeded. It creates the
+   `postgres-matchmark-staging-database` PostSync hook succeeded. It creates the
    `matchmark-staging` database and its owner role from the database password.
    The database denies `PUBLIC` connections. The role has no grants on
    production tables. The server is shared, so the existing databases
