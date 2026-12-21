@@ -11,30 +11,30 @@ resources:
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=v0.120.0-rc.10
+      - APP_VERSION=v0.120.0-rc.11
       - APP_ENVIRONMENT=staging
     options:
       annotations:
         argocd.argoproj.io/sync-wave: "-2"
 images:
   - name: ghcr.io/0xc0-labs/matchmark-api
-    newTag: v0.120.0-rc.10
-    digest: sha256:2a1a36d78570ef22f52bd870d418b18585ab2f25d14d70436e0d55e8d03ff2ee
+    newTag: v0.120.0-rc.11
+    digest: sha256:c22053f8c7807a5162d4284d9f36fa65f3ae6a2cc99da3d3117f8810b741a9d0
   - name: ghcr.io/0xc0-labs/matchmark-factory-worker
-    newTag: v0.120.0-rc.10
-    digest: sha256:e820cd6d6fdef8a1badaedbd314eee54eef37f74f17d9b6e742d83fe3321b8e6
+    newTag: v0.120.0-rc.11
+    digest: sha256:262426cd1f996e885786dd561161025a3ee9611e7de1f72aee1f555d3e2fb4f1
   - name: ghcr.io/0xc0-labs/matchmark-intake-api
-    newTag: v0.120.0-rc.10
-    digest: sha256:4dcf7a4b0438aba15a2bf5a656dd1e3a9ea3e14de54efa298f58d554a7308f12
+    newTag: v0.120.0-rc.11
+    digest: sha256:e29d9235164aff299da6a6239d962caaa297a1500f9741dde5038a4c490e4fa5
   - name: ghcr.io/0xc0-labs/matchmark-runner
-    newTag: v0.120.0-rc.10
-    digest: sha256:c6798f1fab549e2ea45e8a124e305e54bbe3e3f6f8a488d6001c08a708c6d8f8
+    newTag: v0.120.0-rc.11
+    digest: sha256:31d6cd0706b19ef6c3ee9e7466cd775d1f9593b4124e4cac4f001cc45d7b2a72
   - name: ghcr.io/0xc0-labs/matchmark-stand-in-provider
-    newTag: v0.120.0-rc.10
-    digest: sha256:cbaed471f07592ecc6962337fe1c84f6f78ffdbed792d35c8a6a989c77c05cbe
+    newTag: v0.120.0-rc.11
+    digest: sha256:cfd13fe73009b3bf727966c5ba2d7832866f59ecb27e78f99ed5ef9a5eb47fd6
   - name: ghcr.io/0xc0-labs/matchmark-tracker-mcp
-    newTag: v0.120.0-rc.10
-    digest: sha256:406500bb31190f67ac0a5e590bfe0e270e1545018317975d5348faa67f4548f5
+    newTag: v0.120.0-rc.11
+    digest: sha256:19d2510ebd1e847fba31ec8eb688d53e47c2d61ad983265e6fa16b7c1fd69e66
   - name: ghcr.io/0xc0-labs/matchmark-console
-    newTag: v0.120.0-rc.10
-    digest: sha256:6081875083725b302bd8caa1632d2f52003c7a4c0808be0da567857632e9ba57
+    newTag: v0.120.0-rc.11
+    digest: sha256:d02eca3da3fac1622ec7c3af2a8220c7b456d3da69748c785ec561bef3534169
