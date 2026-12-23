@@ -2,7 +2,9 @@
 # password to Vault's, so a rotation is a write to Vault and a sync.
 #
 # Adding an application: its VaultStaticSecret here, a volume and mount below,
-# and its namespace in network-policy.yaml.
+# and its namespace in network-policy.yaml. One that needs more than that has a
+# Job of its own, in a file of its own, that runs the same script
+# (matchmark-staging.yaml).
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultStaticSecret
 metadata:
