@@ -78,18 +78,6 @@
       "tooltip": ""
     },
     {
-      "title": "Matchmark",
-      "type": "link",
-      "url": "/d/matchmark",
-      "icon": "dashboard",
-      "keepTime": true,
-      "includeVars": false,
-      "targetBlank": false,
-      "asDropdown": false,
-      "tags": [],
-      "tooltip": ""
-    },
-    {
       "title": "Web vitals",
       "type": "link",
       "url": "/d/applications-rum",

@@ -18,10 +18,6 @@ spec:
           - path: apps/mautic/*
           - path: apps/mautic/base
             exclude: true
-          # Deploys into another application's namespace and project, so it is
-          # declared by hand (bootstrap/prod/matchmark-temporal.yaml).
-          - path: apps/matchmark-temporal/prod
-            exclude: true
   # Deleting the ApplicationSet or an Application never deletes what it
   # deployed.
   syncPolicy:
@@ -34,9 +30,7 @@ spec:
       annotations:
         argocd.argoproj.io/compare-options: ServerSideDiff=true
     spec:
-      # Matchmark's gateway brings cluster-scoped kinds: its Application alone
-      # has a project that admits them (bootstrap/prod/projects.yaml).
-      project: '{{ if and (eq (index .path.segments 1) "matchmark") (eq .path.basename "prod") }}matchmark{{ else }}apps{{ end }}'
+      project: apps
       source:
         repoURL: https://github.com/0xc0-labs/gitops.git
         targetRevision: main

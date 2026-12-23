@@ -46,8 +46,7 @@ dashboards' aggregate panels (#984): `traces_span_metrics_calls_total` and
 `traces_span_metrics_duration_seconds_{bucket,count,sum}`, by `service_name`,
 `service_version`, `http_response_status_code`, `span_name`, `span_kind` and
 `status_code`, with buckets from 2 ms to 30 s. Every dimension multiplies the
-series, so one that grows with user data stays out: Matchmark's `matchmark.app`
-and `matchmark.project` are not dimensions, and its domain panels read Tempo.
+series, so one that grows with user data stays out.
 The pod and image attributes of the resource are dropped first.
 
 The agent keeps how far it read each file in `/var/lib/otelcol` on the node
@@ -248,12 +247,3 @@ The namespace denies ingress and egress by default. The collectors reach DNS,
 the Kubernetes API (the three RKE2 servers, since Canal translates a Service
 address first), Loki on 3100 and, the gateway only, Tempo on 4317 and
 Prometheus on 9090. Traefik reaches the gateway's Faro port, 8886. Loki, Tempo and Prometheus admit `opentelemetry`.
-
-## Matchmark's usage record
-
-The `logs/matchmark_usage` pipeline takes the log records of the OTLP receiver,
-keeps those with `gen_ai.usage.input_tokens` or `gen_ai.usage.output_tokens`
-and posts them to Matchmark's API (`http://api.matchmark.svc.cluster.local/otlp`),
-which writes a row each into `usage_ledger` (`apps/matchmark/README.md`, The
-usage record). The logs pipeline to Loki takes the same records too, so each
-model call's access log is also in Loki.

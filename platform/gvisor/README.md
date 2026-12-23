@@ -2,8 +2,8 @@
 
 The cluster's `gvisor` RuntimeClass (`handler: runsc`) and two Jobs that show
 what running under gVisor is worth. **It is a test** (operator decision,
-2026-11-20; workspace#266), not a service: Matchmark's agent sandboxes are
-a later phase.
+2026-11-20; workspace#266), not a service: no
+workload uses it.
 
 `runsc` exists on the `sandbox` pool alone (`vm-rke2-06`, tainted
 `0xc0.cc/pool=sandbox:NoSchedule`), so the class's `scheduling` sends every pod
