@@ -2,6 +2,9 @@
 # does not start under another. It goes through a dump and a restore.
 # The image keeps its datadir under /var/lib/postgresql/<major>/docker, so the
 # volume mounts one level up (18+ layout).
+# pgvector's image: the official postgres:18-trixie with the extension `vector`
+# added, for the applications that create it. Its tag names pgvector's version
+# and Postgres's major alone: read the minor from the image before a bump.
 apiVersion: v1
 kind: Service
 metadata:
@@ -56,7 +59,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: postgres
-          image: docker.io/library/postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+          image: docker.io/pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
           # Sized for a small shared server: a few applications, little
           # traffic.
           args:
@@ -114,7 +117,7 @@ spec:
         # socket, once the server is up and whenever the file changes (Vault
         # Secrets Operator's refresh, then the kubelet's, within the hour).
         - name: superuser
-          image: docker.io/library/postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+          image: docker.io/pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
           command:
             - bash
             - -euo

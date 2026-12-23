@@ -232,7 +232,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: databases
-          image: docker.io/library/postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+          image: docker.io/pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
           command: [bash, -euo, pipefail, /provision/databases.sh]
           env:
             - name: PGPASSWORD
@@ -372,7 +372,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: databases
-          image: docker.io/library/postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+          image: docker.io/pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
           command: [bash, -euo, pipefail, /provision/databases.sh]
           env:
             - name: PGPASSWORD
