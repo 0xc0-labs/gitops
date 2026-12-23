@@ -81,6 +81,17 @@ spec:
                   # The application's identity setup Job
                   # (apps/cauce/base/zitadel/identity-setup.yaml).
                   - cauce-identity-setup
+        # Only the pods that connect.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: matchmark-staging
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - matchmark-server
+                  - matchmark-server-migrate
       ports:
         - protocol: TCP
           port: 5432
