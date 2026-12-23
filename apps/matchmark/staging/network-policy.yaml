@@ -99,7 +99,7 @@ spec:
               app.kubernetes.io/name: traefik
       ports:
         - protocol: TCP
-          port: 8000
+          port: 8080
         # Traefik is meshed: its hop arrives on the proxy's inbound port.
         - protocol: TCP
           port: 4143
