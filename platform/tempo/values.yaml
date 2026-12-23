@@ -61,7 +61,7 @@ tempo:
       concurrent_jobs: 50
     search:
       concurrent_jobs: 50
-  # The Matchmark dashboard sends four 7-day queries a minute, and Tempo ran
+  # A dashboard sent four 7-day queries a minute, and Tempo ran
   # every job of each at once (up to 20 per querier by default) with no memory
   # ceiling: the working set reached 1.9 GiB of the 2 Gi limit and the pod
   # was OOMKilled four times (#818). Jobs beyond these queue instead.

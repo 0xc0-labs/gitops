@@ -7,8 +7,6 @@ resources:
   # extensions (templates, pools, claims) are not used.
   - https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.11/sandbox.yaml
   - network-policy.yaml
-  - priority-class.yaml
-  - proof-node-reader.yaml
 # It brings CRDs: deleting them deletes every Sandbox.
 commonAnnotations:
   argocd.argoproj.io/sync-options: Prune=false

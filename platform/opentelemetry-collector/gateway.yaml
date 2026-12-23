@@ -29,11 +29,6 @@ spec:
             endpoint: 0.0.0.0:4317
           http:
             endpoint: 0.0.0.0:4318
-      # Use a separate receiver so staging cannot feed logs/matchmark_usage.
-      otlp/matchmark_staging:
-        protocols:
-          http:
-            endpoint: 0.0.0.0:14318
       # The browsers' RUM, which Faro sends as JSON; Traefik's routes on the
       # sites' origins forward it here (README.md, Faro). The receiver answers
       # on any path.
@@ -71,7 +66,7 @@ spec:
       # days (#984). The dimensions are what the panels group by and no more:
       # every one multiplies the series. `service.name`, the span's name, kind
       # and status code are the connector's own, and never a span attribute
-      # that grows with user data (Matchmark's app and project); the series are
+      # that grows with user data (an application's projects); the series are
       # `traces_span_metrics_calls_total` and
       # `traces_span_metrics_duration_seconds_{bucket,count,sum}` in Prometheus.
       span_metrics:
@@ -196,12 +191,6 @@ spec:
         send_batch_size: 2000
         send_batch_max_size: 5000
         timeout: 5s
-      # A model call's record carries token counts; a refused call carries none.
-      filter/matchmark_usage:
-        error_mode: ignore
-        logs:
-          log_record:
-            - log.attributes["gen_ai.usage.input_tokens"] == nil and log.attributes["gen_ai.usage.output_tokens"] == nil
       # Faro's intake has no token and `service.name` comes from the payload:
       # only the sites' own names pass, so no sender can invent a Loki stream.
       # A missing name is not equal to any of them and is dropped too.
@@ -209,28 +198,11 @@ spec:
         error_mode: ignore
         logs:
           log_record:
-            - resource.attributes["service.name"] != "offby1-cc" and resource.attributes["service.name"] != "artistlabco-com" and resource.attributes["service.name"] != "artistlabco-com-cms" and resource.attributes["service.name"] != "cauce" and resource.attributes["service.name"] != "cauce-web" and resource.attributes["service.name"] != "matchmark-console"
+            - resource.attributes["service.name"] != "offby1-cc" and resource.attributes["service.name"] != "artistlabco-com" and resource.attributes["service.name"] != "artistlabco-com-cms" and resource.attributes["service.name"] != "cauce" and resource.attributes["service.name"] != "cauce-web"
         traces:
           span:
-            - resource.attributes["service.name"] != "offby1-cc" and resource.attributes["service.name"] != "artistlabco-com" and resource.attributes["service.name"] != "artistlabco-com-cms" and resource.attributes["service.name"] != "cauce" and resource.attributes["service.name"] != "cauce-web" and resource.attributes["service.name"] != "matchmark-console"
+            - resource.attributes["service.name"] != "offby1-cc" and resource.attributes["service.name"] != "artistlabco-com" and resource.attributes["service.name"] != "artistlabco-com-cms" and resource.attributes["service.name"] != "cauce" and resource.attributes["service.name"] != "cauce-web"
     exporters:
-      # Matchmark's usage record (apps/matchmark/README.md, The usage record).
-      # The queue and the retries are bounded and its own: a slow API drops
-      # these records alone.
-      otlp_http/matchmark_api:
-        endpoint: http://api.matchmark.svc.cluster.local/otlp
-        encoding: proto
-        compression: gzip
-        timeout: 10s
-        retry_on_failure:
-          enabled: true
-          initial_interval: 5s
-          max_interval: 30s
-          max_elapsed_time: 120s
-        sending_queue:
-          enabled: true
-          queue_size: 1000
-          block_on_overflow: false
       otlp_grpc/tempo:
         endpoint: tempo.tempo.svc.cluster.local:4317
         tls:
@@ -278,11 +250,11 @@ spec:
       extensions: [health_check]
       pipelines:
         traces:
-          receivers: [otlp, otlp/matchmark_staging]
+          receivers: [otlp]
           processors: [memory_limiter, resource_detection, attributes, k8s_attributes, batch]
           exporters: [otlp_grpc/tempo, service_graph, span_metrics]
         metrics:
-          receivers: [otlp, otlp/matchmark_staging, service_graph]
+          receivers: [otlp, service_graph]
           processors: [memory_limiter, resource_detection, attributes, k8s_attributes, batch]
           exporters: [otlp_http/prometheus]
         # The connector's series, apart from `metrics` so its resources do not
@@ -292,13 +264,9 @@ spec:
           processors: [memory_limiter, resource/spanmetrics, batch]
           exporters: [otlp_http/prometheus]
         logs:
-          receivers: [otlp, otlp/matchmark_staging]
+          receivers: [otlp]
           processors: [memory_limiter, resource_detection, attributes, k8s_attributes, batch]
           exporters: [otlp_http/loki]
-        logs/matchmark_usage:
-          receivers: [otlp]
-          processors: [memory_limiter, filter/matchmark_usage, batch]
-          exporters: [otlp_http/matchmark_api]
         # No `k8s_attributes`: the connection is Traefik's, and it would stamp
         # the browser's records with Traefik's pod.
         logs/faro:

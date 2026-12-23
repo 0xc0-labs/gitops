@@ -21,9 +21,6 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       namespace: cauce-staging
-    - group: gateway.networking.k8s.io
-      kind: HTTPRoute
-      namespace: matchmark-staging
   to:
     - group: ""
       kind: Service

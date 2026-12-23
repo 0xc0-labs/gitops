@@ -70,7 +70,7 @@ spec:
         # `signal_names` is the regex that matches the `service.name` of the
         # application's browser signals (Faro) and traces: the application's
         # name, or that name and a component after a hyphen (`artistlabco-com`,
-        # `artistlabco-com-cms`, `matchmark-api`). Each application's own
+        # `artistlabco-com-cms`, `cauce-api`). Each application's own
         # manifests set the name; this is the rule they follow, written once.
         - record: application:namespace:info
           expr: |

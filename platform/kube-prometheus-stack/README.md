@@ -138,7 +138,6 @@ together with All or apart.
 |---|---|---|
 | Estate | `home` | The estate on one screen: a health score, the KPI strip, the map of pools and nodes, traffic from entrypoint to service, the edge, golden signals per public site, the tools behind WARP, memory by pool, the log pulse and the latest errors, pool capacity, and changes |
 | Apps | `apps` | One application, chosen with `app`: header, availability against its SLO, web vitals, traffic, top pages and devices, the site at the edge, two releases compared, latency, errors and pods |
-| Matchmark | `matchmark` | Its API, the factory worker and Temporal, and its tasks while they run |
 | Web vitals | `applications-rum` | Real-user web vitals across the sites, from Faro |
 | Traces / Overall, Traces / By service | `traces-overall`, `traces-by-service` | Spans, latency and the service map, for every service or one |
 | Argo CD, Traefik, Vault, Longhorn, CrowdSec, Kubernetes / Events | `argocd`, `traefik`, `vault`, `longhorn`, `crowdsec`, `kubernetes-events` | The platform, each trimmed to what this estate uses; the `Platform` menu lists them by the tag `platform` |
@@ -225,7 +224,7 @@ One look across every board, a control room (operator, 2026-11-25).
 - **Layout.** A KPI strip first, then the blocks that matter most, above the
   fold at 1512×800; sections are open rows, none collapsed.
 - **Navigation.** The board links across the top, in this order on every
-  board: Estate, Apps, Matchmark, Web vitals, Traces, Platform. A row of
+  board: Estate, Apps, Web vitals, Traces, Platform. A row of
   Golden signals opens the App board with its app.
 - **Annotations**, on every board, off by default with their toggles at the
   top: `Argo CD syncs`, one point per sync, an increase of
@@ -251,7 +250,6 @@ One look across every board, a control room (operator, 2026-11-25).
 | Log levels | Loki's `detected_level`, set to lower case in the query |
 | Vault tokens | `vault_token_count_by_auth` and `…_by_ttl`, periodic gauges, read through `last_over_time(…[15m])`. No audit device is enabled, so there is no audit panel |
 | Longhorn | Each volume metric comes from several managers and its `node` is the reporter's: read once per volume (`max by (volume)`). Replicas per node from `longhorn_replica_info` |
-| Matchmark's tasks | `matchmark.task` and `matchmark.attempt` spans, which exist only while tasks run: the panels say "no tasks in this range" otherwise, and `app` and `project` are free-text filters |
 
 ### Plugins
 
@@ -330,10 +328,8 @@ traefik_service_requests_total
   every host of an application. Every route on Traefik's Gateway has one host
   today, a second one being its own route (`offby1-cc-www`, a redirect).
 - **No host.** A route without hostnames inherits its listener's, which no
-  metric says, so it has no series in either `kube_httproute_` metric. Three
-  routes in `matchmark` (`claude`, `model-calls`, `tracker-mcp`) are such
-  routes, but attach to Matchmark's own Gateway, not Traefik's: Traefik has no
-  service for them. Were one on Traefik's, its service would stay in
+  metric says, so it has no series in either `kube_httproute_` metric. No
+  route is one today. Were there one on Traefik's, its service would stay in
   `traefik_service:route:info`, without `host`, `route_namespace` and
   `route`: a query that joins `host` finds it absent and leaves the name as it
   arrives.
@@ -360,7 +356,7 @@ and from its routes:
 | Which namespaces are applications | The Namespace's label `0xc0.cc/pool: apps`, already there | `application:namespace:info` |
 | Its name, shared by its environments (`artistlabco-com` for both its namespaces) | The Namespace's label `0xc0.cc/application`, added to each application's Namespace manifest | `application` on `application:namespace:info` |
 | Its environment, `prod` or `staging` | The Namespace's label `0xc0.cc/environment`, added the same way | `environment` on `application:namespace:info` |
-| The names its browser signals and its traces carry | Each application's own settings (`OTEL_SERVICE_NAME`, Faro's app name, the collector's allowlist), which follow one rule: the application's name, or that name and a component after a hyphen (`artistlabco-com`, `artistlabco-com-cms`, `matchmark-api`) | `signal_names` on `application:namespace:info`, the regex of that rule: `service_name=~"<signal_names>"` |
+| The names its browser signals and its traces carry | Each application's own settings (`OTEL_SERVICE_NAME`, Faro's app name, the collector's allowlist), which follow one rule: the application's name, or that name and a component after a hyphen (`artistlabco-com`, `artistlabco-com-cms`, `cauce-api`) | `signal_names` on `application:namespace:info`, the regex of that rule: `service_name=~"<signal_names>"` |
 | Its public hosts | Its routes' hostnames, those with `public="true"` | `application:route_host:info` |
 
 `application:namespace:info` has the labels `namespace`, `application`,
@@ -372,8 +368,8 @@ both, and names its signals by the rule.
 
 What Prometheus does not know:
 
-- A component that brings its own service name, and keeps it (RustFS and
-  Temporal in `matchmark`), does not match `signal_names`. The rule describes
+- A component that brings its own service name, and keeps it, does not match
+  `signal_names`. The rule describes
   the application's own signals.
 - The Cloudflare zone of a host. It is the account's, not the cluster's: the
   zone's tag is in [Cloudflare](#what-the-zones-expose).
