@@ -1,0 +1,54 @@
+# The migrations, with the owner's login: a sync hook in wave 1, after the
+# secrets and the policies (wave 0) and before the Deployment (wave 2). If it
+# fails, the sync stops there and the old pod keeps serving.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: matchmark-server-migrate
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: matchmark-server-migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull-vault
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ghcr.io/0xc0-labs/matchmark-agentic-platform-server
+          args: ["migrate"]
+          env:
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: database-vault
+                  key: password
+            # The shared PostgreSQL serves no TLS.
+            - name: DATABASE_URL
+              value: postgresql://matchmark-staging:$(DATABASE_PASSWORD)@postgres.postgres.svc.cluster.local:5432/matchmark-staging?sslmode=disable
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
