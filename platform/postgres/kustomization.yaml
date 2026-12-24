@@ -19,7 +19,6 @@ resources:
   - statefulset.yaml
   - dumps.yaml
   - databases.yaml
-  - matchmark-staging.yaml
 # No pruning: it holds data.
 commonAnnotations:
   argocd.argoproj.io/sync-options: Prune=false
