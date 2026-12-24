@@ -1,6 +1,6 @@
-# What the application needs before its workloads arrive. Everything is wave 0,
-# so on a first sync it is there before a migration hook in wave 1 and a
-# Deployment in wave 2 (platform/linkerd/README.md, Meshed namespaces).
+# What the application needs is wave 0, so it is there before the migrations
+# (wave 1) and the server (wave 2) (platform/linkerd/README.md, Meshed
+# namespaces).
 #
 # Backups: the application's data is in the shared PostgreSQL, dumped nightly
 # by platform/postgres (postgres-dumps/matchmark-staging), and it has no volume
@@ -12,3 +12,15 @@ resources:
   - namespace.yaml
   - network-policy.yaml
   - vault-secrets.yaml
+  - migrate.yaml
+  - server.yaml
+  - httproute.yaml
+images:
+  - name: ghcr.io/0xc0-labs/matchmark-agentic-platform-server
+    newTag: sha-ad6dd92
+    digest: sha256:f4cd65d074bdfddffd81ffae16c22d488494a1d374240018ffface2bc91bac00
+configMapGenerator:
+  - name: release
+    literals:
+      - APP_VERSION=sha-ad6dd92
+      - APP_ENVIRONMENT=staging
