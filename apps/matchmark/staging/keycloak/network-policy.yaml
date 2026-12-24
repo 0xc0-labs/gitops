@@ -1,0 +1,128 @@
+# What Keycloak opens on top of the namespace's own rules (../network-policy.yaml:
+# deny by default, DNS, and the mesh). Its cluster ports, 7800 and 57800, listen
+# too, and nothing admits them. The kubelet's probes need no rule.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak-from-traefik-and-server
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matchmark-keycloak
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: matchmark-server
+      ports:
+        - protocol: TCP
+          port: 8080
+        # Both are meshed: they arrive on the proxy's inbound port.
+        - protocol: TCP
+          port: 4143
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak-metrics-from-prometheus
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matchmark-keycloak
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 9000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: server-to-keycloak
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matchmark-server
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: matchmark-keycloak
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 4143
+---
+# `platform/postgres/network-policy.yaml` admits it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak-to-postgres
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matchmark-keycloak
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: postgres
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# GitHub, to sign a person in. Its addresses change and a policy takes no name:
+# any public address, on 443 alone, as the CMS's `cms-egress-https`.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak-to-github
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matchmark-keycloak
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+              - 0.0.0.0/8
+              - 192.0.0.0/24
+              - 198.18.0.0/15
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+      ports:
+        - protocol: TCP
+          port: 443

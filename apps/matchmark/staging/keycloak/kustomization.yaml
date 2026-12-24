@@ -1,0 +1,18 @@
+# The environment's identity provider: a piece with a pin of its own, outside
+# the application's kustomization.yaml, because `pin / check` asks every image
+# there for the same tag and this one is built only when it changes.
+#
+# Backups: its data is in the shared PostgreSQL, dumped nightly by
+# platform/postgres (postgres-dumps/matchmark-auth-staging), and it has no
+# volume of its own.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - vault-secrets.yaml
+  - network-policy.yaml
+  - keycloak.yaml
+  - httproute.yaml
+images:
+  - name: ghcr.io/0xc0-labs/matchmark-agentic-platform-keycloak
+    newTag: sha-fbd577c
+    digest: sha256:5a2b90da30cfe6cba79d439526e21a9fed02acd83590e67676e132df0ffbb3e2

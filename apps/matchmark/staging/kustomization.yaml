@@ -4,7 +4,7 @@
 #
 # Backups: the application's data is in the shared PostgreSQL, dumped nightly
 # by platform/postgres (postgres-dumps/matchmark-staging), and it has no volume
-# of its own.
+# of its own. The identity provider's are in keycloak/kustomization.yaml.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: matchmark-staging
@@ -15,12 +15,14 @@ resources:
   - migrate.yaml
   - server.yaml
   - httproute.yaml
+  # The staging's own Keycloak, with a pin of its own.
+  - keycloak
 images:
   - name: ghcr.io/0xc0-labs/matchmark-agentic-platform-server
-    newTag: sha-ad6dd92
-    digest: sha256:f4cd65d074bdfddffd81ffae16c22d488494a1d374240018ffface2bc91bac00
+    newTag: sha-fbd577c
+    digest: sha256:5c44bbe7b0aa8d87912633062be4b0d338d654f58de6560f090c634cfd953294
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=sha-ad6dd92
+      - APP_VERSION=sha-fbd577c
       - APP_ENVIRONMENT=staging

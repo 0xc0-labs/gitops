@@ -58,6 +58,11 @@ spec:
               value: f4fd96a1-71ae-4c64-81f7-266e18db3da8
             - name: MATCHMARK_OIDC_ISSUER
               value: https://matchmark-auth-staging.int.0xc0.cc/realms/matchmark
+            - name: MATCHMARK_OIDC_AUDIENCE
+              value: matchmark
+            # The same issuer, read at its Service (keycloak/keycloak.yaml).
+            - name: MATCHMARK_OIDC_INTERNAL_URL
+              value: http://matchmark-keycloak.matchmark-staging.svc.cluster.local/realms/matchmark
             # Traces and metrics. The logs are JSON on stdout.
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://otel-gateway.opentelemetry.svc.cluster.local:4318

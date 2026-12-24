@@ -154,6 +154,29 @@ spec:
         password:
           text: '{{ get .Secrets "password" | trimAll "\r\n" }}'
 ---
+# The password is a second key of `matchmark-staging/database`: the Vault policy
+# `postgres` names each path that it reads, and it reads that one.
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: matchmark-auth-staging-database
+  namespace: postgres
+spec:
+  vaultAuthRef: vault-secrets
+  type: kv-v2
+  mount: apps
+  path: matchmark-staging/database
+  refreshAfter: 1h
+  destination:
+    name: matchmark-auth-staging-database-vault
+    create: true
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        password:
+          text: '{{ get .Secrets "auth_password" | trimAll "\r\n" }}'
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -278,6 +301,9 @@ spec:
             - name: matchmark-staging
               mountPath: /databases/matchmark-staging
               readOnly: true
+            - name: matchmark-auth-staging
+              mountPath: /databases/matchmark-auth-staging
+              readOnly: true
             - name: provision
               mountPath: /provision
               readOnly: true
@@ -338,6 +364,12 @@ spec:
                   items:
                     - key: matchmark-staging.access.sql
                       path: access.sql
+        - name: matchmark-auth-staging
+          secret:
+            secretName: matchmark-auth-staging-database-vault
+            items:
+              - key: password
+                path: password
         - name: provision
           configMap:
             name: postgres-database-provisioner

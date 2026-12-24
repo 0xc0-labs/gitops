@@ -1,0 +1,144 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: matchmark-keycloak
+spec:
+  selector:
+    app.kubernetes.io/name: matchmark-keycloak
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# In the server's wave: neither waits for the other. On the first deployment it
+# may restart until platform/postgres has made its database.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matchmark-keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  replicas: 1
+  # Two at once would form a cluster, whose ports no policy opens.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: matchmark-keycloak
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: matchmark-keycloak
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull-vault
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: matchmark-keycloak
+          # Pinned in kustomization.yaml, never here.
+          image: ghcr.io/0xc0-labs/matchmark-agentic-platform-keycloak
+          env:
+            - name: KC_HOSTNAME
+              value: https://matchmark-auth-staging.int.0xc0.cc
+            # What a program calls is named by the address that it asked at:
+            # the server reads the keys at the Service.
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            # The shared PostgreSQL serves no TLS.
+            - name: KC_DB_URL
+              value: jdbc:postgresql://postgres.postgres.svc.cluster.local:5432/matchmark-auth-staging?sslmode=disable
+            - name: KC_DB_USERNAME
+              value: matchmark-auth-staging
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-database-vault
+                  key: password
+            # The server's 100 connections are for every application, and
+            # Keycloak would take up to all of them.
+            - name: KC_DB_POOL_INITIAL_SIZE
+              value: "1"
+            - name: KC_DB_POOL_MIN_SIZE
+              value: "1"
+            - name: KC_DB_POOL_MAX_SIZE
+              value: "10"
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin-vault
+                  key: username
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin-vault
+                  key: password
+            - name: GITHUB_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: github-oauth-vault
+                  key: client_id
+            - name: GITHUB_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: github-oauth-vault
+                  key: client_secret
+            # Of the memory limit. The rest is for what Java keeps outside its
+            # heap, about 300Mi, and for `kcadm.sh` beside it.
+            - name: JAVA_OPTS_KC_HEAP
+              value: -XX:MaxRAMPercentage=40 -XX:InitialRAMPercentage=25
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          # The first start creates the schema and imports the realm: half a
+          # minute with four free cores. Up to ten minutes here.
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # Never asks the database: a restart would not repair it.
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: management
+            periodSeconds: 20
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 640Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: data-tmp
+              mountPath: /opt/keycloak/data/tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: data-tmp
+          emptyDir: {}
