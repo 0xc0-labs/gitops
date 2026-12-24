@@ -1,0 +1,26 @@
+# Internal: only the devices of the organization's network reach it. And only
+# what signing in needs: the pages and the endpoints of the application's realm,
+# and their static files. The admin console, its API and the realm `master` have
+# no route: an operator uses them from inside the pod.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: matchmark-keycloak
+spec:
+  parentRefs:
+    - name: traefik-gateway
+      namespace: traefik
+      sectionName: internal
+  hostnames:
+    - matchmark-auth-staging.int.0xc0.cc
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /realms/matchmark/
+        - path:
+            type: PathPrefix
+            value: /resources/
+      backendRefs:
+        - name: matchmark-keycloak
+          port: 80

@@ -92,6 +92,8 @@ spec:
                 values:
                   - matchmark-server
                   - matchmark-server-migrate
+                  # The staging's Keycloak.
+                  - matchmark-keycloak
       ports:
         - protocol: TCP
           port: 5432
