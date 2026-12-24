@@ -14,5 +14,5 @@ resources:
   - httproute.yaml
 images:
   - name: ghcr.io/0xc0-labs/matchmark-agentic-platform-keycloak
-    newTag: sha-fbd577c
-    digest: sha256:5a2b90da30cfe6cba79d439526e21a9fed02acd83590e67676e132df0ffbb3e2
+    newTag: sha-e100b3f
+    digest: sha256:5888990c7195307a487addf1d063eafe0f1d5d362a6ec7b3c7082038d2c164dd
