@@ -2,9 +2,14 @@
 # password to Vault's, so a rotation is a write to Vault and a sync.
 #
 # Adding an application: its VaultStaticSecret here, a volume and mount below,
-# and its namespace in network-policy.yaml. One that needs more than that has a
-# Job of its own, in a file of its own, that runs the same script
-# (matchmark-staging.yaml).
+# and its namespace in network-policy.yaml. Its secrets go in Vault first:
+# without one of them the pod never starts, for any database.
+#
+# One that needs more than a role and a database (an extension, a second
+# login) has SQL of its own too: a key `<application>.access.sql` in the
+# ConfigMap, mounted as `access.sql` beside `password`, and beside any other
+# password it reads, through a projected volume (matchmark-staging does). The
+# superuser runs it in that database after every sync, so it is idempotent.
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultStaticSecret
 metadata:
@@ -107,6 +112,48 @@ spec:
     transformation:
       excludeRaw: true
 ---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: matchmark-staging-database
+  namespace: postgres
+spec:
+  vaultAuthRef: vault-secrets
+  type: kv-v2
+  mount: apps
+  path: matchmark-staging/database
+  refreshAfter: 1h
+  destination:
+    name: matchmark-staging-database-vault
+    create: true
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        password:
+          text: '{{ get .Secrets "password" | trimAll "\r\n" }}'
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: matchmark-staging-server-database
+  namespace: postgres
+spec:
+  vaultAuthRef: vault-secrets
+  type: kv-v2
+  mount: apps
+  path: matchmark-staging/server-database
+  refreshAfter: 1h
+  destination:
+    name: matchmark-staging-server-database-vault
+    create: true
+    transformation:
+      excludeRaw: true
+      excludes: [".*"]
+      templates:
+        password:
+          text: '{{ get .Secrets "password" | trimAll "\r\n" }}'
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -117,6 +164,7 @@ data:
     until pg_isready -h postgres -U postgres -q; do
       echo "waiting for postgres"; sleep 5
     done
+    failed=()
     for dir in /databases/*/; do
       export name=$(basename "$dir") dir
       # psql quotes the variables itself (:'x' as a literal, :"x" as
@@ -131,8 +179,37 @@ data:
     SELECT format('CREATE DATABASE %I OWNER %I ENCODING ''UTF8''', :'name', :'name')
       WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'name') \gexec
     SQL
+      # An error in one database's own SQL does not stop the others.
+      if [ -f "$dir/access.sql" ] && ! psql -h postgres -U postgres \
+        -d "$name" -v ON_ERROR_STOP=1 -f "$dir/access.sql"; then
+        echo "database $name: access.sql failed" >&2
+        failed+=("$name")
+        continue
+      fi
       echo "database $name ready"
     done
+    if [ "${#failed[@]}" -gt 0 ]; then
+      echo "failed: ${failed[*]}" >&2
+      exit 1
+    fi
+  # The owner, `matchmark-staging`, runs the migrations. The application logs in
+  # as `matchmark-staging-server`, which owns nothing and inherits nothing: each
+  # transaction takes the role `app` or `engine`. The migrations give the three
+  # roles below their privileges, on this database's objects alone.
+  matchmark-staging.access.sql: |
+    \set pw `cat /databases/matchmark-staging/server-password`
+    CREATE EXTENSION IF NOT EXISTS vector;
+    -- Roles belong to the whole server, not to this database.
+    SELECT format('CREATE ROLE %I NOLOGIN', name)
+      FROM unnest(ARRAY['app', 'engine', 'credentials']) AS name
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = name) \gexec
+    SELECT 'CREATE ROLE "matchmark-staging-server" LOGIN NOINHERIT'
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'matchmark-staging-server') \gexec
+    ALTER ROLE "matchmark-staging-server" NOINHERIT PASSWORD :'pw';
+    -- `credentials` is granted to nobody yet.
+    GRANT app, engine TO "matchmark-staging-server" WITH INHERIT FALSE, SET TRUE;
+    REVOKE CONNECT ON DATABASE "matchmark-staging" FROM PUBLIC;
+    GRANT CONNECT ON DATABASE "matchmark-staging" TO "matchmark-staging-server";
 ---
 apiVersion: batch/v1
 kind: Job
@@ -198,6 +275,9 @@ spec:
             - name: cauce-id-staging
               mountPath: /databases/cauce-id-staging
               readOnly: true
+            - name: matchmark-staging
+              mountPath: /databases/matchmark-staging
+              readOnly: true
             - name: provision
               mountPath: /provision
               readOnly: true
@@ -240,6 +320,24 @@ spec:
             items:
               - key: password
                 path: password
+        - name: matchmark-staging
+          projected:
+            sources:
+              - secret:
+                  name: matchmark-staging-database-vault
+                  items:
+                    - key: password
+                      path: password
+              - secret:
+                  name: matchmark-staging-server-database-vault
+                  items:
+                    - key: password
+                      path: server-password
+              - configMap:
+                  name: postgres-database-provisioner
+                  items:
+                    - key: matchmark-staging.access.sql
+                      path: access.sql
         - name: provision
           configMap:
             name: postgres-database-provisioner
