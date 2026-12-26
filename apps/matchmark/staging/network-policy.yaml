@@ -157,3 +157,36 @@ spec:
       ports:
         - protocol: TCP
           port: 4318
+---
+# GitHub: its API, and the host where it keeps the logs of the checks. Its
+# addresses change and a policy takes no name: any public address, on 443
+# alone, as `keycloak-to-github`.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: server-to-github
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matchmark-server
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+              - 0.0.0.0/8
+              - 192.0.0.0/24
+              - 198.18.0.0/15
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+      ports:
+        - protocol: TCP
+          port: 443

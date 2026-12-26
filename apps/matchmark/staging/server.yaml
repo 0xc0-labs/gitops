@@ -39,8 +39,18 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
+        # The key of the GitHub App is readable by this group alone.
+        fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      volumes:
+        - name: github-app
+          secret:
+            secretName: github-app-vault
+            defaultMode: 0440
+            items:
+              - key: private_key
+                path: private-key.pem
       containers:
         - name: matchmark-server
           # Pinned in kustomization.yaml, never here.
@@ -63,6 +73,13 @@ spec:
             # The same issuer, read at its Service (keycloak/keycloak.yaml).
             - name: MATCHMARK_OIDC_INTERNAL_URL
               value: http://matchmark-keycloak.matchmark-staging.svc.cluster.local/realms/matchmark
+            - name: MATCHMARK_GITHUB_APP_ID
+              valueFrom:
+                secretKeyRef:
+                  name: github-app-vault
+                  key: app_id
+            - name: MATCHMARK_GITHUB_APP_KEY_FILE
+              value: /etc/matchmark/github-app/private-key.pem
             # Traces and metrics. The logs are JSON on stdout.
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
@@ -78,6 +95,10 @@ spec:
             # The shared PostgreSQL serves no TLS.
             - name: DATABASE_URL
               value: postgresql://matchmark-staging-server:$(DATABASE_PASSWORD)@postgres.postgres.svc.cluster.local:5432/matchmark-staging?sslmode=disable
+          volumeMounts:
+            - name: github-app
+              mountPath: /etc/matchmark/github-app
+              readOnly: true
           ports:
             - name: http
               containerPort: 8080
