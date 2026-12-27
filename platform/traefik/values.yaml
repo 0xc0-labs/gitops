@@ -207,6 +207,10 @@ metrics:
       enabled: true
 # Every request is traced (the default sample rate): traffic is low.
 tracing:
+  # The visitor's address, which Cloudflare writes over whatever was sent:
+  # `client.address` is the load balancer's. By an internal name nobody writes
+  # it, and a device could make it up: it is only to be read.
+  capturedRequestHeaders: [Cf-Connecting-Ip]
   otlp:
     enabled: true
     grpc:
