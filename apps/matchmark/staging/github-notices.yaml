@@ -1,0 +1,80 @@
+# The only way in from the internet: what GitHub signs and sends when a check
+# or a pull request changes. Everything else here is internal (httproute.yaml).
+#
+# Each limit is for one client: CF-Connecting-IP, since the public tunnel is
+# the only way in. So who sends too much does not hold the notices of GitHub.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: github-notices-rate-limit
+spec:
+  rateLimit:
+    average: 10
+    period: 1s
+    burst: 100
+    sourceCriterion:
+      requestHeaderName: Cf-Connecting-Ip
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: github-notices-at-once
+spec:
+  inFlightReq:
+    amount: 20
+    sourceCriterion:
+      requestHeaderName: Cf-Connecting-Ip
+---
+# The body is read whole before the server gets anything: a slow one holds a
+# connection here, for as long as the entrypoint reads one, and none there. The
+# size is the server's own for a notice, 1 MiB.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: github-notices-body
+spec:
+  buffering:
+    maxRequestBodyBytes: 1048576
+---
+# One path and one method, exact. Any other has no rule: Traefik answers it, and
+# the server never sees it.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: github-notices
+  annotations:
+    gateway.0xc0.cc/public: "true"
+spec:
+  parentRefs:
+    - name: traefik-gateway
+      namespace: traefik
+      sectionName: websecure-0xc0-cc
+  hostnames:
+    - matchmark-hooks-staging.0xc0.cc
+  rules:
+    - matches:
+        - path: {type: Exact, value: /hooks/github}
+          method: POST
+      filters:
+        # No session gets in by this name.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [Cookie, Authorization]
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: github-notices-rate-limit
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: github-notices-at-once
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: github-notices-body
+      backendRefs:
+        - name: matchmark-server
+          port: 80

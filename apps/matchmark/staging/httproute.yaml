@@ -1,4 +1,5 @@
-# Internal: only the devices of the organization's network reach it.
+# Internal: only the devices of the organization's network reach it. What GitHub
+# sends comes in by github-notices.yaml.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
