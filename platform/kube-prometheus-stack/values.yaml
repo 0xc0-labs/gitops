@@ -170,8 +170,11 @@ grafana:
       url: http://tempo.tempo.svc.cluster.local:3200
       access: proxy
       jsonData:
+        # Traefik writes a request's line once its span has ended.
         tracesToLogsV2:
           datasourceUid: loki
+          spanStartTimeShift: -5m
+          spanEndTimeShift: 5m
           filterByTraceID: true
           tags:
             - key: k8s.namespace.name
