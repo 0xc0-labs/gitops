@@ -1,0 +1,161 @@
+# The settings of the OpenTelemetry Collector that runs beside Keycloak, in its
+# pod. Keycloak sends it its traces, metrics and logs over loopback, and what
+# this file lets through is all that leaves the pod by OTLP, for the address of
+# `OTEL_EXPORTER_OTLP_ENDPOINT`. `gitops` has a copy of it, as it is;
+# `keycloak/tests/test_telemetry.py` holds it.
+#
+# Why here: no option of Keycloak or of Quarkus keeps out of its traces and log
+# lines what a sign-in has, and nothing of ours runs inside Keycloak.
+#
+# The rules say what stays, not what goes: an attribute that a later version of
+# Keycloak adds, to whatever has attributes, does not leave until somebody lets
+# it. A record that a rule cannot read is dropped, and nothing goes as it came.
+#
+# In a free text, what is replaced by `[removed]` is a token (three to five
+# parts, the first of which is JSON), an email, also as an address writes it,
+# the query of an address, the code that Keycloak names when it refuses one, and
+# a token of GitHub.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        # Only the Keycloak of the pod reaches it.
+        endpoint: 127.0.0.1:4318
+
+processors:
+  filter/dropped-whole:
+    error_mode: propagate
+    traces:
+      span:
+        # A query of the database that no request asked for: a health check, or
+        # the servers of Keycloak looking for each other, all day long.
+        - instrumentation_scope.name == "io.opentelemetry.jdbc" and IsRootSpan()
+        # A link has attributes that no rule below reaches. Keycloak links none.
+        - Len(span.links) > 0
+    logs:
+      log_record:
+        # What the rules below could not read: a line that is no text, or a line
+        # of an event that is not `name="value", name="value"`.
+        - not IsString(log.body)
+        - >-
+          log.attributes["bridge.name"] == "org.keycloak.events" and not
+          IsMatch(log.body, "^\\w+=\"(?:\\\\.|[^\"\\\\])*\"(?:, \\w+=\"(?:\\\\.|[^\"\\\\])*\")*$$")
+
+  transform/what-stays:
+    # A statement that fails drops all that came with its record in one request.
+    error_mode: propagate
+    trace_statements:
+      - context: span
+        statements:
+          - >-
+            keep_keys(span.attributes, ["client.address", "code.function",
+            "code.function.name", "code.namespace", "db.name", "db.operation",
+            "db.sql.table", "db.statement", "db.system", "error.type",
+            "http.request.body.size", "http.request.method",
+            "http.response.body.size", "http.response.status_code",
+            "http.route", "kc.authenticationSessionId",
+            "kc.authenticationTabId", "kc.clientId", "kc.realmName",
+            "kc.sessionId", "kc.token.id", "kc.token.issuer", "kc.token.sid",
+            "network.protocol.version", "server.address", "server.port",
+            "url.full", "url.path", "url.scheme", "user_agent.original"])
+          # OTTL has no name for an expression, so this one is written in seven
+          # statements, the same in each: change them together. A test holds it.
+          - replace_all_patterns(span.attributes, "value", "eyJ[\\w-]+(?:\\.[\\w-]*){2,4}|[\\w.%+-]+(?:@|%40)[\\w-]+(?:\\.[\\w-]+)+|\\?[\\w.%+-]+=[^\\s\"']*|\\b[Cc]ode '[^']*'|gh[a-z]_\\w+", "[removed]")
+          - replace_pattern(span.name, "eyJ[\\w-]+(?:\\.[\\w-]*){2,4}|[\\w.%+-]+(?:@|%40)[\\w-]+(?:\\.[\\w-]+)+|\\?[\\w.%+-]+=[^\\s\"']*|\\b[Cc]ode '[^']*'|gh[a-z]_\\w+", "[removed]")
+          - replace_pattern(span.status.message, "eyJ[\\w-]+(?:\\.[\\w-]*){2,4}|[\\w.%+-]+(?:@|%40)[\\w-]+(?:\\.[\\w-]+)+|\\?[\\w.%+-]+=[^\\s\"']*|\\b[Cc]ode '[^']*'|gh[a-z]_\\w+", "[removed]")
+      - context: spanevent
+        statements:
+          # Of the details of an event, only those that say how a sign-in went,
+          # and not who it was or with what.
+          - >-
+            keep_keys(spanevent.attributes, ["exception.message",
+            "exception.stacktrace", "exception.type", "ipAddress",
+            "kc.clientId", "kc.details.auth_method", "kc.details.auth_type",
+            "kc.details.client_auth_method", "kc.details.consent",
+            "kc.details.grant_type", "kc.details.identity_provider",
+            "kc.details.reason", "kc.details.response_mode",
+            "kc.details.response_type", "kc.details.scope", "kc.eventError",
+            "kc.eventId", "kc.realmId", "kc.realmName", "kc.sessionId",
+            "kc.userId"])
+          - replace_all_patterns(spanevent.attributes, "value", "eyJ[\\w-]+(?:\\.[\\w-]*){2,4}|[\\w.%+-]+(?:@|%40)[\\w-]+(?:\\.[\\w-]+)+|\\?[\\w.%+-]+=[^\\s\"']*|\\b[Cc]ode '[^']*'|gh[a-z]_\\w+", "[removed]")
+      # Who sends: the other two signals keep the same, of it and of the scope.
+      - &resource
+        context: resource
+        statements:
+          - >-
+            keep_keys(resource.attributes, ["deployment.environment",
+            "host.name", "service.name", "service.version",
+            "telemetry.sdk.language", "telemetry.sdk.name",
+            "telemetry.sdk.version", "webengine.name", "webengine.version"])
+      # Keycloak sends none.
+      - &scope
+        context: scope
+        statements:
+          - keep_keys(scope.attributes, [])
+    log_statements:
+      - context: log
+        statements:
+          - >-
+            keep_keys(log.attributes, ["bridge.name", "code.function.name",
+            "code.line.number", "exception.message", "exception.stacktrace",
+            "exception.type", "log.logger.namespace", "parentId", "thread.id",
+            "thread.name"])
+          - replace_all_patterns(log.attributes, "value", "eyJ[\\w-]+(?:\\.[\\w-]*){2,4}|[\\w.%+-]+(?:@|%40)[\\w-]+(?:\\.[\\w-]+)+|\\?[\\w.%+-]+=[^\\s\"']*|\\b[Cc]ode '[^']*'|gh[a-z]_\\w+", "[removed]")
+          # A line of an event, `name="value", ...`: the pairs of these names
+          # stay as they are, and each other pair goes.
+          - >-
+            replace_pattern(log.body,
+            "((?:, )?(?:type|operationType|resourceType|resourcePath|realmId|realmName|clientId|userId|sessionId|ipAddress|error|auth_method|auth_type|client_auth_method|consent|grant_type|identity_provider|reason|response_mode|response_type|scope)=\"(?:\\\\.|[^\"\\\\])*\")|(?:, )?\\w+=\"(?:\\\\.|[^\"\\\\])*\"",
+            "$$1")
+            where log.attributes["bridge.name"] == "org.keycloak.events"
+          - replace_pattern(log.body, "eyJ[\\w-]+(?:\\.[\\w-]*){2,4}|[\\w.%+-]+(?:@|%40)[\\w-]+(?:\\.[\\w-]+)+|\\?[\\w.%+-]+=[^\\s\"']*|\\b[Cc]ode '[^']*'|gh[a-z]_\\w+", "[removed]")
+      - *resource
+      - *scope
+    metric_statements:
+      - context: datapoint
+        statements:
+          # A label of a later version that is not here is dropped too, and the
+          # series that it told apart are then one.
+          - >-
+            keep_keys(datapoint.attributes, ["action", "algorithm",
+            "allocator.type", "area", "cache", "cache.type", "cache_manager",
+            "cause", "cluster", "datasource", "error.type", "executor", "gc",
+            "hashing_strength", "http.request.method",
+            "http.response.status_code", "id", "memory.type", "method", "name",
+            "network.protocol.version", "node", "otel.component.name",
+            "otel.component.type", "otel.span.parent.origin",
+            "otel.span.sampling_result", "outcome", "pool", "pool.name",
+            "pool.type", "realm", "result", "runtime", "server.address",
+            "server.port", "state", "status", "uri", "url.scheme", "vendor",
+            "version"])
+          - replace_all_patterns(datapoint.attributes, "value", "eyJ[\\w-]+(?:\\.[\\w-]*){2,4}|[\\w.%+-]+(?:@|%40)[\\w-]+(?:\\.[\\w-]+)+|\\?[\\w.%+-]+=[^\\s\"']*|\\b[Cc]ode '[^']*'|gh[a-z]_\\w+", "[removed]")
+      - *resource
+      - *scope
+      # What a measurement had beyond its labels. Its span has it, cleaned.
+      - context: exemplar
+        statements:
+          - keep_keys(exemplar.filtered_attributes, [])
+
+exporters:
+  otlp_http:
+    endpoint: ${env:OTEL_EXPORTER_OTLP_ENDPOINT}
+
+service:
+  telemetry:
+    metrics:
+      # It serves none of its own: nobody would ask for them.
+      level: none
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [filter/dropped-whole, transform/what-stays]
+      exporters: [otlp_http]
+    metrics:
+      receivers: [otlp]
+      processors: [transform/what-stays]
+      exporters: [otlp_http]
+    logs:
+      receivers: [otlp]
+      processors: [filter/dropped-whole, transform/what-stays]
+      exporters: [otlp_http]
