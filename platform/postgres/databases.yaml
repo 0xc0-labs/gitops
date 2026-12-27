@@ -217,8 +217,9 @@ data:
     fi
   # The owner, `matchmark-staging`, runs the migrations. The application logs in
   # as `matchmark-staging-server`, which owns nothing and inherits nothing: each
-  # transaction takes the role `app` or `engine`. The migrations give the three
-  # roles below their privileges, on this database's objects alone.
+  # transaction takes the role `app` or `engine`, or `credentials` to hand out
+  # what is encrypted. The migrations give the three roles their privileges, on
+  # this database's objects alone.
   matchmark-staging.access.sql: |
     \set pw `cat /databases/matchmark-staging/server-password`
     CREATE EXTENSION IF NOT EXISTS vector;
@@ -229,8 +230,7 @@ data:
     SELECT 'CREATE ROLE "matchmark-staging-server" LOGIN NOINHERIT'
       WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'matchmark-staging-server') \gexec
     ALTER ROLE "matchmark-staging-server" NOINHERIT PASSWORD :'pw';
-    -- `credentials` is granted to nobody yet.
-    GRANT app, engine TO "matchmark-staging-server" WITH INHERIT FALSE, SET TRUE;
+    GRANT app, engine, credentials TO "matchmark-staging-server" WITH INHERIT FALSE, SET TRUE;
     REVOKE CONNECT ON DATABASE "matchmark-staging" FROM PUBLIC;
     GRANT CONNECT ON DATABASE "matchmark-staging" TO "matchmark-staging-server";
 ---
