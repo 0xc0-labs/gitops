@@ -86,6 +86,10 @@ spec:
                 secretKeyRef:
                   name: github-webhook-vault
                   key: secret
+            # Whose X-Forwarded-For uvicorn believes, or every caller is this
+            # pod: the mesh's proxy (the pods' network) and the load balancers.
+            - name: FORWARDED_ALLOW_IPS
+              value: 127.0.0.1,10.42.0.0/16,10.10.4.11,10.10.4.12
             # Traces and metrics. The logs are JSON on stdout.
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
