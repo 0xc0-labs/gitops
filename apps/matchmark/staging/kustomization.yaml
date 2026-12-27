@@ -20,10 +20,10 @@ resources:
   - keycloak
 images:
   - name: ghcr.io/0xc0-labs/matchmark-agentic-platform-server
-    newTag: sha-ebb544f
-    digest: sha256:43b1cc4b6ab505049c0481e3a82e2eb88825d1df22a1739a54a768fd61d402ad
+    newTag: sha-6ec82da
+    digest: sha256:b9bb0528c88d423bcf4c23252c75af46c79c733d14a1e0350a1678121aba5aa2
 configMapGenerator:
   - name: release
     literals:
-      - APP_VERSION=sha-ebb544f
+      - APP_VERSION=sha-6ec82da
       - APP_ENVIRONMENT=staging
