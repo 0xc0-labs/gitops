@@ -14,5 +14,11 @@ resources:
   - httproute.yaml
 images:
   - name: ghcr.io/0xc0-labs/matchmark-agentic-platform-keycloak
-    newTag: sha-e100b3f
-    digest: sha256:5888990c7195307a487addf1d063eafe0f1d5d362a6ec7b3c7082038d2c164dd
+    newTag: sha-2bf570c
+    digest: sha256:dba93cd40186d235251b5f62b5ce5f5a83f8fd83b6057211e171ac4474d6c266
+configMapGenerator:
+  # A copy of the platform's `keycloak/collector.yaml`, whose tests hold it: a
+  # change is made there first.
+  - name: keycloak-collector
+    files:
+      - collector.yaml

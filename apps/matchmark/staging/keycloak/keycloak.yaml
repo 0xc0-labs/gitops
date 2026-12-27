@@ -41,6 +41,36 @@ spec:
         runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      # Beside Keycloak from before it starts until after it ends. What Keycloak
+      # writes in its traces and log lines has the codes of a sign-in and the name
+      # and email of who signs in: this takes them out, and only then do they
+      # leave the pod.
+      initContainers:
+        - name: telemetry
+          restartPolicy: Always
+          image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.160.0@sha256:799dc6cf12c96192af37b5bdba804da8c10b3bc563b43cb90c3f3c58d9572ad6
+          args: ["--config=/etc/otelcol/collector.yaml"]
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-gateway.opentelemetry.svc.cluster.local:4318
+            # Under its memory limit, so that it cleans before it is killed.
+            - name: GOMEMLIMIT
+              value: 200MiB
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: collector
+              mountPath: /etc/otelcol
+              readOnly: true
       containers:
         - name: matchmark-keycloak
           # Pinned in kustomization.yaml, never here.
@@ -94,6 +124,20 @@ spec:
             # heap, about 300Mi, and for `kcadm.sh` beside it.
             - name: JAVA_OPTS_KC_HEAP
               value: -XX:MaxRAMPercentage=40 -XX:InitialRAMPercentage=25
+            # The collector of this pod, never the shared one: see above.
+            - name: KC_TELEMETRY_ENDPOINT
+              value: http://127.0.0.1:4318
+            - name: KC_TELEMETRY_PROTOCOL
+              value: http/protobuf
+            # The version is the tag of kustomization.yaml.
+            - name: KC_TELEMETRY_RESOURCE_ATTRIBUTES
+              value: service.version=sha-2bf570c,deployment.environment=staging
+            # Its log goes by OTLP. On stdout, only what fails, also before that
+            # way works.
+            - name: KC_LOG_CONSOLE_LEVEL
+              value: error
+            - name: KC_LOG_CONSOLE_OUTPUT
+              value: json
           ports:
             - name: http
               containerPort: 8080
@@ -142,3 +186,6 @@ spec:
           emptyDir: {}
         - name: data-tmp
           emptyDir: {}
+        - name: collector
+          configMap:
+            name: keycloak-collector

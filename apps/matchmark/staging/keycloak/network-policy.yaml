@@ -32,28 +32,6 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: keycloak-metrics-from-prometheus
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: matchmark-keycloak
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: prometheus
-      ports:
-        - protocol: TCP
-          port: 9000
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
   name: server-to-keycloak
 spec:
   podSelector:
@@ -126,3 +104,27 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+---
+# What its own collector lets through (keycloak.yaml), to the shared one.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak-to-collector
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matchmark-keycloak
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: opentelemetry
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: opentelemetry-collector
+              app.kubernetes.io/instance: opentelemetry.otel-gateway
+      ports:
+        - protocol: TCP
+          port: 4318
