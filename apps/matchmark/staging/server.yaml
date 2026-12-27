@@ -80,6 +80,12 @@ spec:
                   key: app_id
             - name: MATCHMARK_GITHUB_APP_KEY_FILE
               value: /etc/matchmark/github-app/private-key.pem
+            # What GitHub signs its notices with.
+            - name: MATCHMARK_GITHUB_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: github-webhook-vault
+                  key: secret
             # Traces and metrics. The logs are JSON on stdout.
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://otel-gateway.opentelemetry.svc.cluster.local:4318

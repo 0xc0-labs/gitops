@@ -15,6 +15,7 @@ resources:
   - migrate.yaml
   - server.yaml
   - httproute.yaml
+  - github-notices.yaml
   # The staging's own Keycloak, with a pin of its own.
   - keycloak
 images:
