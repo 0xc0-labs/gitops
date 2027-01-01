@@ -101,7 +101,7 @@ spec:
             - name: MATCHMARK_SMTP_URL
               value: smtp://resend:$(SMTP_API_KEY)@smtp.resend.com:587
             - name: MATCHMARK_EMAIL_FROM
-              value: matchmark-staging@0xc0.cc
+              value: staging@matchmark.dev
             # Whose X-Forwarded-For uvicorn believes, or every caller is this
             # pod: the mesh's proxy (the pods' network) and the load balancers.
             - name: FORWARDED_ALLOW_IPS
