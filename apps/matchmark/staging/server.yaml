@@ -27,6 +27,12 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: matchmark-server
+      annotations:
+        # The mail server speaks first, so the mesh's proxy would hold each
+        # connection for its detection timeout. It is the port of
+        # MATCHMARK_SMTP_URL: they change together (platform/linkerd/README.md,
+        # Meshed namespaces).
+        config.linkerd.io/skip-outbound-ports: "587"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -86,6 +92,16 @@ spec:
                 secretKeyRef:
                   name: github-webhook-vault
                   key: secret
+            # Mail, through Resend.
+            - name: SMTP_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: smtp-vault
+                  key: api_key
+            - name: MATCHMARK_SMTP_URL
+              value: smtp://resend:$(SMTP_API_KEY)@smtp.resend.com:587
+            - name: MATCHMARK_EMAIL_FROM
+              value: matchmark-staging@0xc0.cc
             # Whose X-Forwarded-For uvicorn believes, or every caller is this
             # pod: the mesh's proxy (the pods' network) and the load balancers.
             - name: FORWARDED_ALLOW_IPS
