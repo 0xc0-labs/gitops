@@ -92,6 +92,12 @@ spec:
                 secretKeyRef:
                   name: github-webhook-vault
                   key: secret
+            # What the secrets of the projects are encrypted with.
+            - name: MATCHMARK_ENCRYPTION_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: encryption-vault
+                  key: keys
             # Mail, through Resend.
             - name: SMTP_API_KEY
               valueFrom:
